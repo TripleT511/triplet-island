@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#eff6e9"><meta name="description" content="Lái chiếc Porsche 911 GT3 quanh hòn đảo nhỏ của Tran Thanh Tam để khám phá hồ sơ, dự án và kết nối."><link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg?v=373359989f4b"><link id="gt3Preload" rel="preload" as="script" href="assets/models/gt3.js?v=15b30ecb8863"><title>Tran Thanh Tam · Portfolio 3D</title><link rel="stylesheet" href="assets/fonts/fonts.css?v=832cdbcaf1f7"><link rel="stylesheet" href="assets/css/style.css?v=8993b1800a83"></head>
+<body class="starting">
+<script src="assets/js/engine-audio.js?v=bee194e1a3a1"></script>
+<section id="launch" class="launch" aria-label="Chuẩn bị xe">
+  <div class="launchCard">
+    <p class="launchName">TRIPLET <em>ISLAND</em></p>
+    <div class="launchLights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="launchTelemetry" aria-hidden="true">
+      <div class="launchRevs"><span id="launchRPM">1.080</span><b>RPM</b></div>
+      <div id="launchRevMeter" class="launchRevMeter"></div>
+      <div class="launchRevScale"><span>0</span><span>3.000</span><span>6.000</span><span>9.000</span></div>
+    </div>
+    <div class="launchReadout"><p id="launchStatus" role="status">Đang mở đường ra đảo…</p><output id="launchPercent" aria-hidden="true">0%</output></div>
+    <progress id="launchProgress" max="100" value="0" aria-label="Tiến độ chuẩn bị đảo"></progress>
+    <button id="launchSound" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16 9q3 3 0 6m2-9q6 6 0 12"/></svg><span id="launchSoundLabel">Chạm để nghe máy</span></button>
+    <button id="launchRetry" type="button" hidden>Thử lại</button>
+  </div>
+</section>
+<header inert>
+<nav aria-label="Các trạm"><button data-visit="0">Giới thiệu</button><button data-visit="1">Dự án</button><button data-visit="2">Kết nối</button></nav>
+<div class="tools"><details class="weatherControl" id="weatherMenu">
+  <summary aria-label="Thời tiết" title="Thời tiết"><span id="weatherIcon" aria-hidden="true">☼</span></summary>
+  <div class="weatherOptions" role="group" aria-label="Chọn thời tiết">
+    <button type="button" data-weather="auto" aria-pressed="true"><span aria-hidden="true">↻</span> Tự động</button>
+    <button type="button" data-weather="day" aria-pressed="false"><span aria-hidden="true">☼</span> Ngày</button>
+    <button type="button" data-weather="night" aria-pressed="false"><span aria-hidden="true">☾</span> Đêm</button>
+    <button type="button" data-weather="cloud" aria-pressed="false"><span aria-hidden="true">☁︎</span> Nhiều mây</button>
+    <button type="button" data-weather="rain" aria-pressed="false"><span aria-hidden="true">☂︎</span> Mưa</button>
+  </div>
+</details><button type="button" id="inspectCar" aria-controls="garage" aria-expanded="false">Xem xe</button><button id="menu"><i class="menuIcon"></i> Bản đồ</button>
+<details class="settingsControl" id="settings">
+  <summary aria-label="Cài đặt" title="Cài đặt"><span aria-hidden="true">⚙</span><b>Cài đặt</b></summary>
+  <div class="settingsPanel">
+    <label for="graphics">Độ phân giải</label>
+    <select id="graphics"><option value="auto">Tự động</option><option value="high">Sắc nét</option><option value="eco">Tiết kiệm</option></select>
+    <span id="audioLabel">Âm thanh</span>
+    <button type="button" id="audio" role="switch" aria-checked="true" aria-labelledby="audioLabel"><span id="audioState">Bật</span></button>
+    <button type="button" id="respawn">Về vạch xuất phát</button>
+  </div>
+</details></div></header>
+<main inert><canvas id="island" aria-label="Đảo Triplet với đường đua ven biển, Nhà Hồng, sân drift, vườn hoa và cối xay gió"></canvas>
+<section class="intro"><h1>Chào bạn, mình là <strong>Tran Thanh Tam.</strong></h1><button id="start"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2"/><path d="m4 10 6 2m10-2-6 2m-2 2v6"/></svg> Bắt đầu lái</button></section>
+<section id="garage" aria-label="Xem xe"><div class="garageInfo"><div class="eyebrow"><i></i> PORSCHE 911</div><h2>GT3 Widebody</h2><span class="plateTag">62AM - 999.99</span><p>Kéo để xoay quanh xe. Cuộn hoặc chụm hai ngón để đổi khoảng cách.</p><div class="garageZoom" role="group" aria-label="Khoảng cách xem xe"><button id="zoomOut" aria-label="Xem xa hơn">−</button><button id="zoomIn" aria-label="Xem gần hơn">+</button></div><button id="leaveGarage">Trở lại</button> <button id="driveCar">Lái xe</button><small>Mô hình <a href="https://sketchfab.com/3d-models/2022-porsche-911-gt3-992-ba01afbaf32846e598db315be3507db3" target="_blank" rel="noopener">Ddiaz Design</a> · <a href="assets/models/CAR-CREDITS.txt" target="_blank">CC BY 4.0</a><br>Tiếng pô GT3 RS <a href="https://github.com/justinagaudelli-eng/supercar-engine-sound/blob/main/public/samples/CREDITS.md#gt3rs" target="_blank" rel="noopener noreferrer">Tác giả và CC BY 3.0</a></small></div></section>
+<div class="zone"><i></i><span id="zoneText">KHU VỰC XUẤT PHÁT</span></div>
+<button id="map" aria-label="Mở bản đồ hành trình"><canvas id="mini"></canvas><span class="mapCaption">Bản đồ <strong id="count">00 / 03</strong></span></button>
+<div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Lái xe</span><i></i><span>Chạm biển trạm để khám phá</span></div>
+<div id="touch"><button data-k="a" aria-label="Rẽ trái">◀</button><button data-k="d" aria-label="Rẽ phải">▶</button><button data-k="s">Lùi</button><button data-k="w">Ga</button></div>
+<p id="touchHint">Một ngón để lái · Hai ngón để xoay hoặc zoom</p><div id="driveStick" hidden aria-hidden="true"><i></i></div>
+<aside class="speed" aria-label="Đồng hồ xe">
+  <div class="bars" id="bars" aria-hidden="true"></div>
+  <div class="speedReadout"><span id="speed">000</span><span class="speedUnit">km/h</span></div>
+  <div class="speedGear"><span>Số</span><span id="gear">N</span></div>
+</aside>
+</main>
+<dialog id="panel" aria-labelledby="panelTitle"><button id="close" aria-label="Đóng">×</button><div id="content"></div></dialog>
+<script async id="threeRuntime" src="assets/vendor/three/three.min.js?v=bf525fb5a662" onerror="this.dataset.failed=1"></script><script defer src="assets/js/scene.js?v=2ac5e806bab8"></script><script defer src="assets/js/playground.js?v=2260413084f0"></script><script defer src="assets/models/triplet.js?v=e6e2af38bf42"></script><script defer src="assets/js/racing-livery.js?v=78cdcec1bbc1"></script><script defer src="assets/js/gt3-trim.js?v=2ba187264848"></script><script defer src="assets/js/weather.js?v=e95fc0acbed9"></script><script defer src="assets/js/coastal-expansion.js?v=209cb97c5884"></script><script defer src="assets/js/coastal-grass.js?v=985621bbc629"></script><script defer src="assets/js/mobile-drive.js?v=4d1927b826d2"></script><script defer src="assets/js/island.js?v=101d2be95db7"></script><script defer src="assets/js/atlas.js?v=f405c4cfb951"></script><script defer src="assets/js/app.js?v=32563a223720"></script></body></html>

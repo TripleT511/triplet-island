@@ -1,0 +1,6 @@
+Porsche 911 GT3 (992), 2022 — Ddiaz Design
+Original model: https://sketchfab.com/3d-models/2022-porsche-911-gt3-992-ba01afbaf32846e598db315be3507db3
+glTF source: https://github.com/warcit0/veloce-3d-showroom/blob/HEAD/porsche-911-gt3/source/2022_porsche_911_gt3_992.glb
+Model license: Creative Commons Attribution 4.0 International — https://creativecommons.org/licenses/by/4.0/
+Adapted for TRIPLET ISLAND: optimized geometry, rotating red wheels with lettered tire sidewalls, gold calipers, lowered stance, smooth wide arches, front splitter, vent details, side skirts, rear diffuser, quad exhaust, rear lighting, a rear registration plate and a red-and-gold body livery with race number 95.
+Exterior reference: Lightning McQueen Porsche 911 GT3 RS by ion.fbx, https://sketchfab.com/3d-models/lightning-mcqueen-porsche-911-gt3-rs-a29b2b2d88d04ed2971aea315060e120
