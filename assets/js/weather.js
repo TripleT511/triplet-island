@@ -70,6 +70,8 @@ function createCoastalWeather(T, scene, sun, fill, road, moonDirection) {
   drops.frustumCulled = false;
   scene.add(drops);
   const modes={day:0,night:0,cloud:1,rain:2}, wind=[.2,.64,1,.32];
+  // One rain phase per 5 min 8 s, with overcast skies on approach.
+  const forecast=[0,0,3,1,3,0,0,3,1,1,2,3,0,3];
   const skyColor=new T.Color(),horizonColor=new T.Color(),lightColor=new T.Color();
   const nightSky=new T.Color('#102052'),nightHorizon=new T.Color('#392d60');
   const nightLight=new T.Color('#a397ed'),nightFill=new T.Color('#809cff');
@@ -79,10 +81,16 @@ function createCoastalWeather(T, scene, sun, fill, road, moonDirection) {
   return {
     rain: 0, wind: 0, night: 0, moonGlow: uniforms.moonGlow, fog,
     setMode(value){if(value==='auto'||Object.hasOwn(modes,value))mode=value},
-    update(dt, camera, fullEffects) {
+    get icon(){
+      if(mode!=='auto')return mode;
+      return this.rain>.23?'rain':this.wind>.47?'cloud':this.night>.62?'night':'day';
+    },
+    update(dt, camera, fullEffects, viewDistance=10) {
       clock += dt;
-      const interval=clock/22,index=mode==='auto'?Math.floor(interval)%phases.length:modes[mode];
-      const a=phases[index],next=(index+1)%phases.length,b=phases[next];
+      const interval=clock/22,slot=Math.floor(interval)%forecast.length;
+      const index=mode==='auto'?forecast[slot]:modes[mode];
+      const next=mode==='auto'?forecast[(slot+1)%forecast.length]:index;
+      const a=phases[index],b=phases[next];
       const blend=mode==='auto'?T.MathUtils.smoothstep(interval%1,.50,1):0;
       const mix = (x,y) => T.MathUtils.lerp(x,y,blend);
       const ease=initialized?1-Math.exp(-dt*1.15):1;
@@ -101,7 +109,7 @@ function createCoastalWeather(T, scene, sun, fill, road, moonDirection) {
       horizonColor.lerpColors(a.horizon,b.horizon,blend).lerp(sunset,twilight*.83).lerp(nightHorizon,this.night);
       lightColor.lerpColors(a.light,b.light,blend).lerp(warmLight,twilight).lerp(nightLight,this.night);
       fog.color.lerp(horizonColor,ease);
-      fog.density=T.MathUtils.lerp(fog.density,mix(a.fog,b.fog)+this.night*.009,ease);
+      fog.density=T.MathUtils.lerp(fog.density,(mix(a.fog,b.fog)+this.night*.009)*Math.min(1,11/viewDistance),ease);
       sun.color.lerp(lightColor,ease);
       sun.intensity=T.MathUtils.lerp(sun.intensity,T.MathUtils.lerp(.105,mix(a.sun,b.sun),daylight),ease);
       const moonlightLevel=this.night*(1-this.rain*.88)*T.MathUtils.lerp(1.1,.45,this.wind);
@@ -118,7 +126,7 @@ function createCoastalWeather(T, scene, sun, fill, road, moonDirection) {
       dome.position.copy(camera.position);
       drops.visible = this.rain>.015 && !reducedMotion.matches;
       if (!drops.visible) return;
-      drops.position.set(camera.position.x,0,camera.position.z);
+      drops.position.set(camera.position.x,race?.height??0,camera.position.z);
       drops.material.opacity = this.rain*.48;
       const rendered=fullEffects?count:Math.ceil(count*.4);
       geometry.setDrawRange(0,rendered*2);

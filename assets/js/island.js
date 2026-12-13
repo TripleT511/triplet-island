@@ -31,7 +31,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   sun.shadow.bias=-.0004;
   sun.shadow.normalBias=.034;
   scene.add(sun,sun.target);
-  const C={sand:'#f3ce8e',grass:'#a5cb77',leaf:'#34876e',mint:'#78b79a',dark:'#263e46',white:'#fff2cd',red:'#ef6948',yellow:'#edb84e',teal:'#408d88',wood:'#bb8355',road:'#819294',stone:'#c3b7a2'};
+  const C={sand:'#f3ce8e',grass:'#87aa65',leaf:'#34876e',mint:'#78b79a',dark:'#263e46',white:'#fff2cd',red:'#ef6948',yellow:'#edb84e',teal:'#408d88',wood:'#bb8355',road:'#819294',stone:'#c3b7a2'};
   const materials=new Map(), geometries=new Map();
   function material(color){
     if(typeof color!=='string')return color;
@@ -108,7 +108,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   }
   coastline(shore,1.105,-1.30,.14,'#dfd7a7');
   coastline(shore,1.065,-1.02,.43,C.sand);coastline(shore,1.017,-.64,.37,'#d6b77c');coastline(shore,.99,-.34,.23,C.grass);
-  const water=box(0,-1.53,50,380,.5,380,'#8bdaec');water.castShadow=false;
+  const water=box(100,-1.53,210,930,.5,820,'#8bdaec');water.castShadow=false;
   const tide={value:0},moonDirection={value:new T.Vector3(-.66,.10,-.73).normalize()};
   water.material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{tide,nightWater,moonDirection,moonGlow:weather.moonGlow});
@@ -150,7 +150,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     const uv=[];for(let i=0;i<verts.length;i+=3)uv.push(verts[i],verts[i+2]);geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     const m=material(col);m.side=T.DoubleSide;mesh(geo,m,0,0,0).castShadow=false;
   }
-  const curves=routes.map(points=>new T.CatmullRomCurve3(points.map(([x,z])=>new T.Vector3(x,0,-z))));
+  const curves=createRoadCurves(T);
   curves.forEach((c,i)=>strip(c,roadWidths[i]+.43,.054,'#e2cf9f'));
   curves.forEach((c,i)=>strip(c,roadWidths[i],.067,C.road));
   const roadSegments=curves.flatMap((curve,i)=>{
@@ -248,7 +248,12 @@ async function createIsland(canvas, reportProgress, afterPaint) {
       const p=c.getPointAt(i/count),t=c.getTangentAt(i/count);
       if(Math.abs(p.x)<1.6&&p.z>-1&&p.z<4)continue;
       const angle=Math.atan2(t.x,t.z);
-      if(roadIndex!==7)box(p.x,.080,-p.z,.10,.018,coastal?1.35:.64,'#ffe8b4').rotation.y=angle;
+      const westBend=routes[roadIndex]===tripletRoad;
+      const westApproach=roadIndex===0||westBend||(coastal&&p.x<0&&-p.z<12);
+      if(roadIndex!==7&&routes[roadIndex]!==headlandLink&&
+        (!westBend||i%2===0)&&(!westApproach||!nearRoad(p.x,-p.z,.2,roadIndex))){
+        box(p.x,.080,-p.z,.10,.018,coastal||westBend?1.35:.64,'#ffe8b4').rotation.y=angle;
+      }
       if(coastal&&i%2===0){
         if(kerbRanges[roadIndex].some(({side,start,end})=>side===1&&i/count>=start&&i/count<=end))continue;
         const offset=roadWidths[roadIndex]/2+.35,x=p.x-t.z*offset,z=-p.z-t.x*offset;
@@ -258,8 +263,29 @@ async function createIsland(canvas, reportProgress, afterPaint) {
       }
     }
   });
-  for(let i=0;i<12;i++)for(let j=0;j<2;j++)box(-1.43+i*.26,.082,-8.8+j*.26,.26,.006,.26,(i+j)%2?C.white:C.dark);
-  const solidProps=[],swayingTrees=[];
+  for(let i=0;i<16;i++)for(let j=0;j<2;j++)box(-1.95+i*.26,.082,-8.8+j*.26,.26,.006,.26,(i+j)%2?C.white:C.dark);
+  // Signs face both directions. Posts and rails stay outside the driving lane.
+  for(const side of [-1,1]){
+    box(side*5.55,2.55,gpArch,.28,5.1,.28,'#243349');
+    box(side*5.55,1.1,gpArch,.38,2.2,.38,C.red);
+    // Open the left side early so the barrier never enters the final bend.
+    const end=gpRailEnds[side<0?0:1];
+    for(let z=gpArch+2;z<end;z+=2){
+      box(side*5.7,.4,z,.38,.72,2.02,'#454954');
+      box(side*5.7,.79,z,.38,.06,2.02,z%4?C.red:C.white);
+    }
+    const arrow=lettering(side*6,1.7,110.7,4.2,.95,side<0?'TRIPLET GP  →':'←  TRIPLET GP','#171c32','#ffffff');
+    arrow.rotation.y=-side*Math.PI/2;
+    box(side*6,.81,110.7,.12,1.62,.12,C.dark);
+  }
+  {
+    const z=gpArch;
+    box(0,4.98,z,11.5,1.4,.37,'#171c32');
+    lettering(0,4.98,z-.20,10,1.28,'↑   TRIPLET GP   ↑',null,'#ffffff',.74);
+    lettering(0,4.98,z+.20,10,1.28,'↑   TRIPLET ISLAND   ↑',null,'#fff4df',.72).rotation.y=Math.PI;
+    box(0,4.22,z,11.5,.13,.4,'#f13d4a');
+  }
+  const solidProps=[],swayingTrees=[],mapTrees=[];
   function roadsidePosition(x,z,radius){
     const clearance=radius+.24;
     if(!nearRoad(x,z,clearance))return [x,z];
@@ -275,33 +301,21 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     }
     return null;
   }
-  const monument=new T.Group();scene.add(monument);
-  monument.position.set(tripletSite.x,.07,-tripletSite.z);monument.rotation.y=tripletSite.angle;
-  const letters=new T.Group();monument.add(letters);
-  const front=new T.MeshStandardMaterial({color:'#175953',metalness:.28,roughness:.33});
-  const edge=new T.MeshStandardMaterial({color:'#efb378',metalness:.47,roughness:.36});
-  for(const rings of tripletContours){
-    const coords=ring=>ring.map(([x,y])=>new T.Vector2(x-4.52,y));
-    const shape=new T.Shape(coords(rings[0]));
-    shape.holes=rings.slice(1).map(ring=>new T.Path(coords(ring)));
-    const geo=new T.ExtrudeGeometry(shape,{depth:.42,bevelEnabled:true,bevelThickness:.055,bevelSize:.041,bevelSegments:3});
-    const letter=new T.Mesh(geo,[front,edge]);letter.castShadow=true;letter.receiveShadow=true;geo.computeBoundingBox();
-    const center=(geo.boundingBox.min.x+geo.boundingBox.max.x)*.5;
-    geo.translate(-center,0,0);letter.position.set(center,.32,0);
-    letter.userData.velocity=0;letters.add(letter);
-  }
-  box(0,.15,0,9.6,.30,1.20,'#233e41',monument);
-  box(0,.31,0,9.46,.055,1.14,'#d9aa72',monument);
-  monument.scale.setScalar(.85);
-  function strikeLetter(letter, force){
-    letter.userData.velocity=Math.min(7,letter.userData.velocity+force);
-  }
+  const letters=buildTripletLetters(T,scene,renderer);
+  const nameApron=tripletSite;
+  box(tripletSite.x,.049,tripletSite.z,nameApron.width,.063,nameApron.depth,'#34313c').rotation.y=tripletSite.angle;
+  const nameMarking=new T.Group();nameMarking.position.set(tripletSite.x,0,-tripletSite.z);
+  nameMarking.rotation.y=tripletSite.angle;scene.add(nameMarking);
+  for(let i=0;i<26;i++)for(let j=0;j<2;j++)box(-4.55+i*.35,.082,.45+j*.22,.35,.005,.22,
+    (i+j)%2?'#e6c58c':'#504450',nameMarking);
   function tree(x,z,s,style=0){
     const position=roadsidePosition(x,z,.32*s);
     if(!position)return;
     [x,z]=position;
     solidProps.push([x,z,.24*s]);
-    const crown=[['#539964','#6fac63','#8aba70'],['#338e75','#53a37a','#77b987'],['#df9a86','#efa98d','#ffcbab']][style];
+    const crown=[['#568335','#8aae41','#b1ca56'],['#287657','#46a675','#7ec489'],
+      ['#bd4b70','#ed739e','#ffabc0'],['#bd5028','#ef793c','#ffb956']][style];
+    mapTrees.push({x,z,size:s,tint:crown[1]});
     shadow(x,z,3.7*s,3*s);
     pole([x,0,z],[x+.09*s,1.8*s,z],.14*s,'#9c754d');
     pole([x,.82*s,z],[x-.61*s,1.58*s,z+.18*s],.085*s,'#a87e54');
@@ -331,7 +345,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     [x,z]=position;
     solidProps.push([x,z,s*.64]);lump(x,s*.25,z,s,.71*s,.82*s,C.stone,z);
   }
-  for(const [x,z,rx,rz] of [[-12.8,-6.5,1.25,1.1],[-11.7,-9.1,1.05,.95],[13.7,-8.1,1.35,1.1],[16.4,-2.7,1.05,1.05],[13.7,8.3,1.28,.93],[-12,12.4,1.2,1.0]]){
+  for(const [x,z,rx,rz] of [[-31,-5,1.25,1.1],[-25,-10,1.05,.95],[13.7,-8.1,1.35,1.1],[16.4,-2.7,1.05,1.05],[13.7,8.3,1.28,.93],[-26,10,1.2,1.0]]){
     for(let j=0;j<6;j++){
       const a=j*2.23,r=.56+rand(j+x)*.86;
       const px=x+Math.cos(a)*rx*r,pz=z+Math.sin(a)*rz*r,width=rx*(1.22-j*.11);
@@ -350,7 +364,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   }
   // A seaside studio with a tiled gable roof, shutters and a striped porch.
   function cottage(){
-    const x=-7,z=7;shadow(x,z,8.6,6.4);
+    const {x,z}=cottageSite;shadow(x,z,8.6,6.4);
     box(x,.17,z,6.6,.30,4.85,'#dac59d');box(x,1.52,z,5.95,2.7,4.1,'#f7e1b1');
     for(const side of [-1,1]){
       const roof=box(x,3.40,z+side*1.23,6.56,.26,2.87,'#d75b45');roof.rotation.x=side*-.45;
@@ -406,6 +420,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     const position=roadsidePosition(x,z,.44*s);
     if(!position)return;
     [x,z]=position;
+    mapTrees.push({x,z,size:s,tint:'#54a677',palm:true});
     solidProps.push([x,z,.19*s]);
     const tx=x+.40*s*Math.cos(angle),tz=z+.40*s*Math.sin(angle);
     shadow(x,z,3*s,2.4*s);
@@ -428,7 +443,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     for(let i=0;i<3;i++)lump(tx+Math.cos(i*2)*.19*s,3.4*s,tz+Math.sin(i*2)*.20*s,.18*s,.22*s,.17*s,'#947444',i)
   }
   // Small hummocks break up the flat horizon behind the studio and the workshop.
-  for(const [x,z,a,b,c] of [[-6.8,12.7,2.8,1.1,2.0],[-8.8,11.8,2.0,.72,1.65],[7.8,18.3,2.22,1.1,1.65],[10.1,6.7,1.8,.7,1.3]]){
+  for(const [x,z,a,b,c] of [[-6.8,16,2.8,1.1,2.0],[-8.8,15,2.0,.72,1.65],[7.8,18.3,2.22,1.1,1.65],[10.1,6.7,1.8,.7,1.3]]){
     const position=roadsidePosition(x,z,Math.max(a,c)*1.1);
     if(position)lump(position[0],-.21,position[1],a,b,c,'#92bc76',x);
   }
@@ -440,26 +455,27 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     for(let j=0;j<3;j++)box(x,.56,z-.25+j*.24,1.90,.11,.17,C.wood);
     for(let j=0;j<2;j++)box(x,.8+j*.20,z+.28,1.9,.16,.1,'#c89464')
   }
-  const treeList=[[-15.2,9.5,1.19,0],[-14.8,7.8,.80,1],[-7.2,12.6,1.23,1],[-6,13.6,.88,0],[-2.5,14.3,1.11,2],[1.9,18.65,1.04,1],[8.4,17.4,1.24,0],[9.4,16.3,.87,1],[5.6,6.1,.96,2],[7,6.6,.81,0],[-10.7,1.1,.82,0]];
+  const treeList=[[-23.4,9.5,1.19,0],[-24.8,7.8,.80,1],[-7.2,15.8,1.23,1],[-6,16.8,.88,0],[-2.5,14.3,1.11,2],[1.9,18.65,1.04,1],[8.4,17.4,1.24,0],[9.4,16.3,.87,1],[5.6,6.1,.96,2],[7,6.6,.81,0],[-27,1.8,.88,2]];
   treeList.forEach(p=>tree(...p));
-  for(const p of [[-9.5,-8,.95,.3],[-11,-7,1.12,2.6],[4.1,-10,.92,1.4],[14.4,-3.3,.86,3.2],[10,8.4,1.07,2],[-12,3,.85,.4]])palm(...p);
-  for(const p of [[-11.2,10.6,1],[-5,13.8,.88],[8.3,14,.71],[6.6,5.4,.90],[-7.4,-8,.82],[11.7,5,.97],[-1.8,-4,.63],[-10,0,.92]])bush(...p);
-  for(const p of [[-5.6,5.1,9],[-10.4,5.5,7],[6.1,6.5,10],[5.8,14.3,8],[-2,-4.5,7],[10.8,.9,8],[-9,-7,7]])flowers(...p);
-  for(const p of [[-12,-4,.92],[-12.9,-4.7,.54],[15.6,3.6,.98],[15.4,4.5,.61],[10.5,12.6,.71],[-9,12.9,.65],[2.8,-12.5,.49],[-4.8,1,.46]])rockAt(...p);
+  for(const p of [[-23,-8,.95,.3],[-27,-7,1.12,2.6],[4.1,-10,.92,1.4],[14.4,-3.3,.86,3.2],[10,8.4,1.07,2],[-29.8,-1,.85,.4]])palm(...p);
+  for(const p of [[-11.2,10.6,1],[-5,13.8,.88],[8.3,14,.71],[6.6,5.4,.90],[-22.5,-6,.82],[11.7,5,.97],[-23,2,.63],[-26,3,.92]])bush(...p);
+  for(const p of [[-5.6,8.3,9],[-10.4,7.5,7],[6.1,6.5,10],[5.8,14.3,8],[-12,.55,9],[10.8,.9,8],[-7,.7,9]])flowers(...p);
+  for(const p of [[-22.5,-5.6,.92],[-23.5,-6.2,.54],[15.6,3.6,.98],[15.4,4.5,.61],[10.5,12.6,.71],[-9,14,.65],[2.8,-12.5,.49],[-26,-1,.46]])rockAt(...p);
   for(const p of [[17,7,1.16,1],[21,22,1.23,1],[21,34,1.33,2],[15,40,1.55,1],[7,43,1.18,0],[-3,41,1.26,2],[-8,34,1.45,1],[-11,26,1.29,0],[-9,19,1.10,1]])tree(...p);
   for(const [x,z,size] of [[30,11,1.2],[30,26,1.4],[28,42,1.7],[19,51,1.3],[-12,47,1.25],[-19,37,1.6],[-20,28,1.0]]){
     rockAt(x,z,size);rockAt(x+.9,z+.8,size*.65);bush(x-.7,z-.8,size*.85);
   }
-  fence(-8.9,6,2,Math.PI/2);fence(1.2,14,2,Math.PI/2);fence(10.7,1.6,3,Math.PI/2);
-  bench(-4.4,-4.4);bench(6.8,9.8);
+  fence(-11,9,2,Math.PI/2);fence(1.2,14,2,Math.PI/2);fence(10.7,1.6,3,Math.PI/2);
+  bench(-25,.1);bench(6.8,9.8);
   const {rotor}=buildCoastalExpansion(T,scene,{
-    box,cyl,lump,pole,palm,bench,fence,windowFrame,lettering,shadow,mesh,geometry,solidProps,nearRoad,roadsidePosition
+    box,cyl,lump,pole,palm,bench,fence,windowFrame,lettering,shadow,mesh,geometry,solidProps,nearRoad,roadsidePosition,mapTrees
   });
-  const contactCourt={x:8.2,z:-6.85,width:8.4,depth:2.62};
+  const interactions=buildIslandInteractions(T,scene,renderer);
+  const contactCourt={x:8.2,z:-7.4,width:8.4,depth:4.08,angle:0};
+  const scenicPaving=[{x:44,z:92,width:11.7,depth:5.4,angle:-.22},{x:-32.5,z:96.3,width:7.7,depth:6.2,angle:.23}];
+  const grassClearances=[contactCourt,nameApron,...scenicPaving,...interactionAreas];
   function nearPaving(x,z,margin){
-    return nearRoad(x,z,margin)||(
-      Math.abs(x-contactCourt.x)<contactCourt.width/2+margin&&
-      Math.abs(z-contactCourt.z)<contactCourt.depth/2+margin);
+    return nearRoad(x,z,margin)||grassClearances.some(area=>Math.abs(x-area.x)<7&&Math.abs(z-area.z)<7&&distanceToArea(x,z,area)<margin);
   }
   const grass=createIslandGrass(T,scene,nearPaving);
   // A small inland pond and the timber pier give the coast two distinct elevations.
@@ -485,7 +501,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   sail([[.01,3.42,-.19],[.01,.75,-.17],[-.33,.74,-1.35]],'#e88662');
   boat.rotation.y=-.38;boat.position.set(-5.6,-.94,16);
   const buoys=[];
-  for(const [x,z] of [[-8.4,-15.8],[2.8,-16.3],[17.5,-7.7],[14.6,13.2],[66,20],[65,30],[63,44],[43,105],[-53,78]]){
+  for(const [x,z] of [[-8.4,-15.8],[2.8,-16.3],[17.5,-7.7],[14.6,13.2],[66,20],[65,30],[63,44],[57,108],[-53,78]]){
     const g=new T.Group();g.position.set(x,-.95,-z);scene.add(g);buoys.push(g);
     cyl(0,0,0,.22,.42,.59,C.red,10,g);cyl(0,.33,0,.13,.21,.15,C.white,10,g)
   }
@@ -494,34 +510,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     if(Math.hypot(x/17,(z-3)/20)<.97)continue;
     const o=box(x,-1.262,z,.36+rand(i+13)*1.52,.018,.046,i%3?'#b3e5d9':'#d4ecda');o.castShadow=false;
   }
-  const signs=[];
-  function signpost(stationIndex,x,z,label,color){
-    const position=roadsidePosition(x,z,1.26);
-    if(!position)return;
-    [x,z]=position;
-    const board=new T.Group();board.position.set(x,1.38,-z);scene.add(board);
-    board.userData.station=stationIndex;board.userData.hit=0;signs.push(board);
-    for(const side of [-.83,.83])solidProps.push([x+side,z,.09]);
-    for(const dx of [-.83,.83])box(x+dx,.67,z,.115,1.27,.12,C.wood);
-    box(0,0,0,2.42,.74,.14,color,board);lettering(0,.01,-.08,2.32,.67,label,null,'#fff1ce',.65,board)
-  }
-  signpost(0,-5,2.15,'01  PROFILE',C.teal);
-  signpost(1,6.56,11,'02  WORKS','#686498');
-  signpost(2,11,-3.52,'03  CONTACT','#b46b41');
-  // The low signs sit on the far edge, leaving the coloured parking bays open.
-  box(contactCourt.x,.085,contactCourt.z,contactCourt.width,.14,contactCourt.depth,'#e7ce9e');
-  const padSigns=contactPads.map(p=>{
-    box(p.x,.175,p.z,2.50,.12,2.35,p.color);
-    for(const side of [-1,1])box(p.x+side*1.12,.246,p.z,.055,.02,1.95,C.white);
-    box(p.x,.25,p.z-.97,2.20,.025,.055,C.white);
-    const badge=lettering(p.x,.25,p.z,1.94,.92,p.mark,null,'#ffffff',.86);
-    badge.rotation.x=-Math.PI/2;
-    const marker=new T.Group();marker.position.set(p.x,1.25,-p.z+1.1);scene.add(marker);
-    box(0,0,0,2.22,.64,.15,p.color,marker);
-    lettering(0,.02,-.085,2.12,.56,p.name,null,'#fff9e8',.63,marker);
-    box(p.x,.66,p.z-1.1,.12,1.10,.13,C.wood);
-    return marker;
-  });
+  box(contactCourt.x,.046,contactCourt.z,contactCourt.width,.067,contactCourt.depth,'#625769');
   const movableMeshes=playProps.map(p=>{
     const group=new T.Group();scene.add(group);
     if(p.type==='cone'){
@@ -625,36 +614,15 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   const flagMaterial=new T.MeshStandardMaterial({map:flagTexture,roughness:.92,side:T.DoubleSide});
   mesh(flagGeometry,flagMaterial,2.25,flagTop-flagHeight*.5-.025,-5.9,scene).name='Vietnam flag';
   function bump(x,z,speed){
-    for(const sign of signs){
-      if(Math.abs(x-sign.position.x)<1.6 && Math.abs(z+sign.position.z)<.9)sign.userData.hit=Math.min(.38,speed*.045);
-    }
-    if(touchesTriplet(x,z,.9)){
-      const along=((x-tripletSite.x)*Math.cos(tripletSite.angle)+(z-tripletSite.z)*Math.sin(tripletSite.angle))/.85;
-      for(const letter of letters.children)strikeLetter(letter,speed*.58/(1+Math.abs(letter.position.x-along)**2));
-    }
     for(const tree of swayingTrees)if(Math.hypot(tree.x-x,tree.z-z)<2.0)tree.hit=Math.min(.36,speed*.045);
   }
   function animateWorld(dt,t){
     const calm=reduced.matches,sec=t*.001;drawDebris();
     tide.value=calm?0:sec;
-    for(const letter of letters.children){
-      const step=Math.min(dt,.032);
-      letter.userData.velocity+=(-55*letter.rotation.x-6*letter.userData.velocity)*step;
-      letter.rotation.x=calm?0:letter.rotation.x+letter.userData.velocity*step;
-    }
-    for(const sign of signs){
-      const raised=sign===hovered ? .18 : 0;
-      sign.position.y+=(1.38+raised-sign.position.y)*(1-Math.exp(-dt*12));
-      sign.userData.hit*=Math.exp(-dt*4);
-      sign.rotation.z=calm?0:sign.userData.hit*Math.sin(sec*21);
-    }
+    interactions.update(hovered?.userData.area,nearbyArea,sec,calm);
     movableMeshes.forEach((m,i)=>{
       const p=playProps[i];m.visible=!p.broken;m.position.set(p.x,.11+p.y+(p.type==='ball'?p.radius:0),-p.z);
       m.rotation.set(p.roll,p.yaw,p.tilt);
-    });
-    padSigns.forEach((sign,i)=>{
-      const p=contactPads[i],near=driving&&Math.hypot(state.x-p.x,state.z-p.z)<3;
-      sign.position.y=1.25+(near?.22:0)+(calm?0:Math.sin(sec*2.6+i)*.055);
     });
     swayingTrees.forEach(tree=>{
       tree.hit*=Math.exp(-dt*3.6);
@@ -747,21 +715,16 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   }
   const garageOrbit=-Math.PI-.62;
   let carReady=false,inspect=false,orbit=garageOrbit,elevation=.29,zoom=1;
-  let followOrbit=0,followHeight=0,followZoom=1;
   const touchControls=createMobileDrive(canvas,{
+    T,scene,camera,
     canDrive:()=>!loading&&!inspect&&!panel.open&&!settings.open&&!weatherMenu.open,
     onDrive:begin,
-    onRelease(){if(enabled&&engine?.context.state!=='running')initAudio()},
-    onCamera(dx,dy,factor){
-      followOrbit=T.MathUtils.clamp(followOrbit+dx*.009,-1.55,1.55);
-      followHeight=T.MathUtils.clamp(followHeight+dy*.018,-1.1,2.25);
-      followZoom=T.MathUtils.clamp(followZoom*factor,.73,1.45);
-    }
+    onRelease(){if(enabled&&engine?.context.state!=='running')initAudio()}
   });
   const contacts=new Map();
-  const wheels=[];
+  let gt3=null;
   let rearLights=null;
-  surfaceTexture('grass',C.grass,.18,.56,'#ffffff');
+  surfaceTexture('grass',C.grass,.17,.17,'#c1d890');
   surfaceTexture('asphalt',C.road,.39,.48,'#e1eaf0');
   surfaceTexture('stone',C.stone,1.4,.79,'#e7e2d5');
   function fallbackReflection(){
@@ -803,7 +766,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     const gltf=await loader.parseAsync(data.buffer,'');
     const build=buildIslandGT3(gltf.scene,lightProbe?.texture??null);
     build.holder.traverse(o=>{o.castShadow=false});
-    car.add(build.holder);wheels.push(...build.wheels);rearLights=build.rearLights;
+    gt3=build;car.add(build.holder);rearLights=build.rearLights;
     for(const mat of build.materials)reflectiveMaterials.add(mat);
     carReady=true;document.body.classList.add('car-ready');
   }catch(error){console.error(error);failed=true}
@@ -811,7 +774,8 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   function inspectCar(value){
     touchControls.reset();inspect=Boolean(value)&&carReady;document.body.classList.toggle('inspecting',inspect);
     const button=document.getElementById('inspectCar');
-    button.setAttribute('aria-expanded',String(inspect));button.textContent=inspect?'Đóng xem xe':'Xem xe';
+    const label=inspect?'Đóng xem xe':'Xem xe';
+    button.setAttribute('aria-expanded',String(inspect));button.setAttribute('aria-label',label);button.title=label;
     if(inspect){pressed.clear();state.velocity=0;orbit=garageOrbit;elevation=.29;zoom=1;zoomCar(1);document.getElementById('leaveGarage').focus()}
     else button.focus({preventScroll:true});
     contacts.clear();canvas.style.cursor='';first=true;
@@ -826,7 +790,8 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     if(!inspect)return;
     e.preventDefault();
     const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1);
-    zoomCar(Math.exp(T.MathUtils.clamp(pixels*.0015,-.5,.5)));
+    const factor=Math.exp(T.MathUtils.clamp(pixels*.0015,-.5,.5));
+    zoomCar(factor);
   },{passive:false});
   canvas.addEventListener('pointerdown',e=>{
     if(!inspect)return;
@@ -852,16 +817,14 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   }
   const view=new T.Vector3(),target=new T.Vector3(),eye=new T.Vector3();
   const ray=new T.Raycaster(),pointer=new T.Vector2();
-  const pickables=[...signs,...letters.children];
+  const pickables=[...interactions.targets,...letters.meshes];
   let hovered=null;
   function pick(e){
-    if(inspect||loading||panel.open)return null;
+    if(race||inspect||loading||panel.open)return null;
     const rect=canvas.getBoundingClientRect();
     pointer.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
     ray.setFromCamera(pointer,camera);
-    const hit=ray.intersectObjects(pickables,true)[0];
-    if(!hit)return null;
-    return hit.object.parent===letters?hit.object:hit.object.parent;
+    return ray.intersectObjects(pickables,false)[0]?.object??null;
   }
   canvas.addEventListener('pointermove',e=>{
     hovered=pick(e);if(!inspect)canvas.style.cursor=hovered?'pointer':'';
@@ -869,8 +832,8 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   canvas.addEventListener('pointerleave',()=>{hovered=null;canvas.style.cursor=''});
   canvas.addEventListener('click',e=>{
     const object=pick(e);if(!object)return;
-    if(object.parent===letters){if(enabled&&engine?.context.state!=='running')initAudio();strikeLetter(object,5);playImpact(2,'crate')}
-    else station(object.userData.station,true);
+    if(object.userData.area)openArea(object.userData.area);
+    else{if(enabled&&engine?.context.state!=='running')initAudio();letters.tap(object,state);playImpact(2,'crate')}
   });
   const weather=createCoastalWeather(T,scene,sun,hemi,material(C.road),moonDirection);
   const headlights=new T.SpotLight(0xdce9ff,0,21,.47,.62,1.6);
@@ -888,8 +851,8 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   const haloMaterial=new T.SpriteMaterial({map:glowTexture,blending:T.AdditiveBlending,transparent:true,depthWrite:false});
   const poolMaterial=new T.MeshBasicMaterial({map:glowTexture,blending:T.AdditiveBlending,transparent:true,depthWrite:false});
   const lanterns=[];
-  for(const [px,pz] of [[-2.1,-7],[-2.7,-1.7],[-6.2,3.9],[3.1,11],[10.6,-3.9],[29.9,15],[29.8,35],[15,51],[-13.8,45],[-19.5,28],
-    [43.5,16.7],[51.6,18.5],[46.2,65],[38.1,58.8],[32.2,58.7],[8.7,59.5],[-3.5,77.2],[-10.5,92],[-31.1,53.7],[-35.2,66.8],[22.7,106.9]]){
+  for(const [px,pz] of [[-4.9,-10.6],[-17.5,-9.8],[-23.5,3.9],[-5.2,6.5],[3.1,11],[10.6,-3.9],[29.9,15],[29.8,35],[15,51],[-13.8,45],[-19.5,28],
+    [43.5,16.7],[51.6,18.5],[46.2,65],[38.1,58.8],[32.2,58.7],[8.7,59.5],[-3.5,77.2],[-10.5,92],[-31.1,53.7],[-35.2,66.8],[16,102]]){
     const position=roadsidePosition(px,pz,.36);
     if(!position)continue;
     const [x,z]=position;
@@ -908,9 +871,15 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   const lanternLights=Array.from({length:3},()=>{
     const light=new T.PointLight(0xffb858,0,8.2,1.8);scene.add(light);return light;
   });
+  // Camera-relative key, fill and rim reuse the nearby street lights during inspection.
+  const studio=[
+    {angle:-.65,radius:4.5,y:4.2,color:0xfff3e2,power:47},
+    {angle:1.03,radius:4.2,y:2.1,color:0xe4f1ff,power:23},
+    {angle:2.84,radius:4,y:3.3,color:0xc6dfff,power:39}
+  ];
   const reflectionLevels=new Map();
-  let lastNight=-1;
-  // Raise the follow camera when nearby scenery crosses its line of sight to the car.
+  let lastNight=-1,lastInspect=false;
+  // Raise the garage camera when nearby scenery crosses its line of sight to the car.
   const cameraObstacles=[
     ...buildingBounds,
     ...swayingTrees.map(({x,z,size,leaves})=>[x,z,1.67*size,1.52*size,4*size,leaves])
@@ -927,102 +896,141 @@ async function createIsland(canvas, reportProgress, afterPaint) {
       const needed=.85+(top+.18-.85)/entry;
       if(leaves&&hideCanopies){
         leaves.visible=!crosses||position.y>=needed;
-      }else if(crosses){
+      }else if(inspect&&crosses){
         position.y=Math.max(position.y,Math.min(12,needed));
       }
     }
   }
-  let driveHeading=0,previous=0,first=true,oldWidth=0,oldHeight=0;
+  const pitchAxis=new T.Vector3(),carOrigin=new T.Vector3();
+  let previous=0,first=true,oldWidth=0,oldHeight=0;
   const reduced=reducedMotion;
   let shadowX=Infinity,shadowZ=Infinity;
   function render(t,compileOnly=false,wheelTravel=0){
     const dt=Math.min(.10,Math.max(0,(t-previous)/1000));previous=t;
     const width=canvas.clientWidth,height=canvas.clientHeight,aspect=width/Math.max(1,height);
     if(width!==oldWidth||height!==oldHeight){applyResolution();renderer.setSize(width,height,false);oldWidth=width;oldHeight=height;first=true}
+    // Keep the same scene and reveal the circuit before it enters view.
+    if(state.z>15&&!circuit)circuit=createCircuit(T,scene,material(C.road),material(C.grass));
+    if(circuit)circuit.root.visible=state.z>15;
     const mobile=aspect<.88;
+    if(gt3)animateGT3(gt3,dt,wheelTravel,state,!!race,driving&&!inspect,reduced.matches,
+      race?0:impactStrength*.06*Math.sin(t*.035));
     let fov=37;
     if(inspect){
       const distance=Math.max(6.15,6.9/aspect)*zoom,heading=orbit+Math.PI-state.angle;
       target.set(state.x,.80,-state.z);
       eye.set(Math.sin(heading)*Math.cos(elevation),Math.sin(elevation),-Math.cos(heading)*Math.cos(elevation)).multiplyScalar(distance).add(target);
     }else if(driving){
-      const drift=Math.atan2(Math.sin(state.angle-driveHeading),Math.cos(state.angle-driveHeading));
-      driveHeading+=drift*(first||reduced.matches?1:1-Math.exp(-dt*4.8));
-      const dx=Math.sin(driveHeading),dz=-Math.cos(driveHeading);
-      const lead=.67,distance=(mobile?7.05:5.85)*followZoom;
-      target.set(state.x+dx*lead,.79,-state.z+dz*lead);
-      const viewHeading=driveHeading+followOrbit;
-      eye.set(state.x-Math.sin(viewHeading)*distance,3.65+followHeight,-state.z+Math.cos(viewHeading)*distance);
-      clearCameraSightline(eye,false);
-      fov=mobile?53:46;
+      // Ease the chase view behind the turn, keeping the horizon level.
+      const portrait=T.MathUtils.clamp((1-aspect)/.5,0,1);
+      const rush=gt3?.speedEffect??0;
+      const follow=state.angle-(gt3?.turn??0)*(.085+.105*rush);
+      const distance=7.4+1.8*portrait,height=3.25+1.05*portrait-.32*rush;
+      const dx=Math.sin(state.angle),dz=-Math.cos(state.angle);
+      eye.set(state.x-Math.sin(follow)*distance,height,-state.z+Math.cos(follow)*distance);
+      target.set(state.x+dx*3,.65,-state.z+dz*3);
+      fov=50+6*portrait+8*rush;
     }else{
       const offset=mobile?Math.max(1.27,.67/aspect):1;
-      fov=mobile?39:43;
+      fov=mobile?45:43;
       eye.set(5.4*offset,5.15*offset,8+7.7*offset);
-      target.set(mobile?-.45:-2.15,mobile?2.85:2.15,mobile?7.4:5.6);
+      target.set(mobile?-1.64:-2.15,mobile?2.85:2.15,mobile?7.4:5.6);
     }
-    const blend=first||reduced.matches?1:1-Math.exp(-dt*(driving?7:5));
+    if(race){
+      // Rotate the fixed chase rig along the local grade.
+      const pitch=race.pitch,axis=pitchAxis.set(Math.cos(state.angle),0,Math.sin(state.angle));
+      const base=carOrigin.set(state.x,0,-state.z);
+      for(const v of [eye,target]){
+        v.sub(base).applyAxisAngle(axis,pitch).add(base);
+        v.y+=race.height;
+      }
+    }
+    const chase=driving&&!inspect;
+    const blend=chase||first||reduced.matches?1:1-Math.exp(-dt*5);
     camera.position.lerp(eye,blend);view.lerp(target,blend);first=false;
-    if(inspect)clearCameraSightline(camera.position,true);
+    if(!race&&(inspect||driving))clearCameraSightline(camera.position,true);
     else for(const {leaves} of swayingTrees)leaves.visible=true;
+    // Clip foreground geometry behind the rear bumper instead of moving the camera.
+    camera.near=race ? 3.6 : chase?Math.hypot(eye.x-state.x,eye.z+state.z)-3.25:.1;
     camera.aspect=aspect;camera.fov+=(fov-camera.fov)*blend;
     if(inspect)camera.setViewOffset(width,height,mobile?0:-width*.13,mobile?height*.12:0,width,height);
     else if(camera.view?.enabled)camera.clearViewOffset();
     camera.updateProjectionMatrix();camera.lookAt(view);
     if(renderer.shadowMap.enabled&&Math.hypot(state.x-shadowX,state.z-shadowZ)>23){
       shadowX=state.x;shadowZ=state.z;
-      sun.target.position.set(shadowX,0,-shadowZ);
+      sun.target.position.set(shadowX,race?.height??0,-shadowZ);
       sun.position.copy(sun.target.position).add(sunOffset);
       renderer.shadowMap.needsUpdate=true;
     }
-    weather.update(dt,camera,lightEffects);
-    grass.update(t*.001,state,driving&&!inspect,weather.wind,lightEffects);
+    weather.update(dt,camera,lightEffects,camera.position.distanceTo(view));
+    // Weather restores the island lighting every frame, including on exit.
+    if(race){
+      hemi.color.set(0xe5f1ff);
+      hemi.groundColor.set(0xc2cad8);
+      hemi.intensity=Math.max(hemi.intensity,1.65+weather.night*.55);
+    }
+    if(!race)grass.update(t*.001,state,driving&&!inspect,weather.wind,lightEffects);
     if(!reflectionLevels.size&&carReady)scene.traverse(object=>{
       for(const mat of (Array.isArray(object.material)?object.material:[object.material])){
         if(mat?.isMeshStandardMaterial)reflectionLevels.set(mat,mat.envMapIntensity);
       }
     });
-    if(Math.abs(lastNight-weather.night)>.002){
-      for(const [mat,level] of reflectionLevels)mat.envMapIntensity=level*(1-.83*weather.night);
-      lastNight=weather.night;
+    if(Math.abs(lastNight-weather.night)>.002||inspect!==lastInspect){
+      for(const [mat,level] of reflectionLevels){
+        const showroom=inspect&&gt3?.materials.has(mat);
+        mat.envMapIntensity=level*(1-(showroom ? .08 : .83)*weather.night);
+      }
+      lastNight=weather.night;lastInspect=inspect;
       document.body.classList.toggle('night',weather.night>.5);
     }
-    renderer.toneMappingExposure=1.10-weather.night*.32;
+    renderer.toneMappingExposure=race?1.10:1.10-weather.night*.32;
     nightWater.value=weather.night;
     const lamps=Math.min(1,weather.night+weather.rain*.38);
     lanternGlass.emissiveIntensity=lamps*3;windowGlass.emissiveIntensity=lamps*1.75;
     haloMaterial.opacity=lamps*.72;poolMaterial.opacity=lamps*.28;
     haloMaterial.visible=lamps>.01;poolMaterial.visible=lightEffects&&lamps>.01;
-    for(const lantern of lanterns)lantern.distance=lantern.position.distanceToSquared(view);
-    lanterns.sort((a,b)=>a.distance-b.distance);
+    const posts=race?race.floodlights:lanterns;
+    for(const post of posts)post.distance=post.position.distanceToSquared(view);
+    posts.sort((a,b)=>a.distance-b.distance);
     lanternLights.forEach((light,i)=>{
-      const nearby=lanterns[i];
+      if(inspect){
+        const lamp=studio[i],angle=orbit+Math.PI-state.angle+lamp.angle;
+        light.position.set(state.x+Math.sin(angle)*lamp.radius,lamp.y,-state.z-Math.cos(angle)*lamp.radius);
+        light.color.set(lamp.color);light.distance=10;
+        light.intensity=lamp.power*Math.min(1,weather.night+weather.rain*.5);
+        light.visible=light.intensity>.1;
+        return;
+      }
+      const nearby=posts[i];
+      light.color.set(race?0xe2f2ff:0xffb858);
+      light.distance=race?26:8.2;
+      if(race){
+        light.position.copy(nearby.position);
+        light.intensity=(42+lamps*120)*(1-T.MathUtils.smoothstep(nearby.distance,250,640));
+        light.visible=lightEffects||i===0;
+        return;
+      }
       light.position.copy(nearby.position);light.position.y=2.26;
       light.intensity=(lightEffects||i===0?24:0)*lamps*(1-T.MathUtils.smoothstep(nearby.distance,112,256));
       light.visible=lamps>.04&&(lightEffects||i===0);
     });
-    headlights.intensity=inspect?0:weather.night*54+weather.rain*12;
+    headlights.intensity=weather.night*54+weather.rain*12;
     headlights.visible=headlights.intensity>1;
     beaconLight.intensity=weather.night*13;
     beaconLight.visible=weather.night>.06;
     flashMat.opacity=.12+weather.night*.24;
     scene.fog=weather.fog;
     scene.background=weather.fog.color;
-    car.position.set(state.x,.075,-state.z);car.rotation.y=-state.angle;
-    car.rotation.z=state.steer*Math.min(.029,Math.abs(state.velocity)*.003);
+    car.position.set(state.x,.075+(race?.height??0),-state.z);car.rotation.set(race?.pitch??0,-state.angle,0,"YXZ");
     if(rearLights){
+      rearLights.front.value=lamps;
       rearLights.brake.value=state.brake?1:0;
       rearLights.running.value=.84+weather.night*.46;
     }
-    for(const {pivot,radius,motion} of wheels){
-      const step=wheelTravel/radius;
-      pivot.rotation.x=(pivot.rotation.x+step)%(2*Math.PI);
-      const blur=T.MathUtils.smoothstep(Math.abs(step),.09,.55);
-      motion.value=inspect||state.velocity===0?0:T.MathUtils.lerp(motion.value,blur,1-Math.exp(-dt*18));
-    }
     rotor.rotation.z=.34+(reduced.matches?0:t*.00057);
     if(!reduced.matches){boat.position.y=-.94+Math.sin(t*.00135)*.055;boat.rotation.z=Math.sin(t*.00085)*.031}
-    animateWorld(dt,t);if(!reduced.matches)car.rotation.x=impactStrength*.075*Math.sin(t*.035);
+    if(!race)animateWorld(dt,t);
+    touchControls.alignGuide();
     if(compileOnly)return renderer.compileAsync(scene,camera);
     renderer.render(scene,camera);
   }
@@ -1035,7 +1043,8 @@ async function createIsland(canvas, reportProgress, afterPaint) {
       shadowX=Infinity;
     }
   }
-  return {render,setGraphics,inside:insideShore,bump,weather,zoomCar,touchControls,
-    snapCamera(){first=true;grass.resetTrail();touchControls.reset();followOrbit=followHeight=0;followZoom=1},
+  let circuit;
+  return {getCircuit(){return circuit??=createCircuit(T,scene,material(C.road),material(C.grass))},render,setGraphics,inside:insideShore,bump,weather,zoomCar,touchControls,letters,mapTrees,
+    snapCamera(){first=true;grass.resetTrail();touchControls.reset()},
     get failed(){return failed},blocked(x,z){return solidProps.some(([cx,cz,r])=>(x-cx)**2+(z-cz)**2<(r+.55)**2)},inspectCar,get inspecting(){return inspect},get ready(){return carReady},get loadedSurfaces(){return loadedSurfaces},get sceneReady(){return sceneryReady&&carReady}};
 }

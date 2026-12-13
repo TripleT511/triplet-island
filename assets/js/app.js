@@ -7,11 +7,12 @@ function readPreference(name){
 function savePreference(name,value){
  try{localStorage.setItem('triplet.'+name,value)}catch{}
 }
-let driving=false,lastStop=-1,lastTime=0,dirty=true,engine=null,master=null,surf=null,rainGain=null,crickets=null,noiseBuffer=null;
+let driving=false,lastTime=0,dirty=true,engine=null,master=null,surf=null,rainGain=null,crickets=null,noiseBuffer=null;
 let enabled=earlyLaunchSound||readPreference('audio')!=='off';
 if(earlyLaunchSound)savePreference('audio','on');
 const launchVolume=2.3,drivingVolume=2.1;
-let islandView=null,lastPad=null,impactCooldown=0,impactStrength=0,simTime=0;
+let islandView=null,nearbyArea=null,routeTarget=gpEntrance,impactCooldown=0,impactStrength=0,simTime=0;
+let lastMini=-Infinity,mapPending=true;
 let adaptiveEffects=true,sampleMs=0,sampleFrames=0,lastHud=-Infinity,hudPending=true;
 const savedGraphics=readPreference('graphics');
 graphics.value=['auto','high','eco'].includes(savedGraphics)?savedGraphics:'auto';
@@ -125,6 +126,7 @@ async function prepareIsland(){
    await afterLaunchPaint();
    islandView=await createIsland($('island'),launchMessage,afterLaunchPaint);
    islandView.setGraphics(graphics.value);
+   prepareIslandMap(islandView.mapTrees);
  }catch(error){
    console.error(error);
    launchFailure('Chưa mở được cảnh 3D. Hãy kiểm tra tăng tốc đồ họa của trình duyệt.');
@@ -138,6 +140,7 @@ async function prepareFirstFrame(){
    launchMessage(97,'Đang hoàn tất khung hình…');
    await afterLaunchPaint();
    islandView.render(performance.now());
+   syncWeatherIcon();
    launchMessage(100,'Giữ ga · Chờ đèn tắt');
  }catch(error){
    console.error(error);
@@ -210,8 +213,8 @@ function drawLaunch(t){
 }
 document.querySelectorAll('[data-visit]').forEach(button=>button.onclick=()=>station(Number(button.dataset.visit),true));
 const profiles=[
- '<img class="portrait" src="assets/images/avatar.jpg" alt="Ảnh đại diện của Tran Thanh Tam"><h2 id="panelTitle">Tran Thanh Tam</h2><p>Developer · TripleT511</p><p>Chào bạn, mình là Tam. Từ tấm thẻ giới thiệu trên website cá nhân, hồ sơ của mình giờ có thêm một con đường để bạn khám phá.</p>',
- '<h2 id="panelTitle">Portfolio 3D</h2><p>Website bạn đang lái xe qua chính là dự án ở trạm này. Từ căn nhà mái ngói đến xưởng dự án và ngọn hải đăng, mỗi nơi trên đảo là một điểm dừng để khám phá. Bạn có thể lái xe đến từng trạm hoặc chạm vào biển chỉ đường để tìm hiểu thêm.</p><p>JavaScript · Three.js</p>',
+ '<div class="driverHero"><div class="driverPortrait"><img src="assets/images/avatar.jpg" alt="Ảnh đại diện của Tran Thanh Tam"></div><div class="driverIdentity"><span class="driverNumber" aria-label="Số xe 95">95</span><span class="driverRole">Developer</span><h2 id="panelTitle">Tran Thanh <strong>Tam</strong></h2></div></div><dl class="driverSpecs"><div><dt>Biệt danh</dt><dd>TripleT511</dd></div><div><dt>Xe</dt><dd>Porsche 911 GT3</dd></div></dl><p>Mình là Tam. Mình làm web và xây Triplet Island để bạn có thể khám phá portfolio này sau tay lái.</p>',
+ '<h2 id="panelTitle" class="stationTitle">Portfolio 3D</h2><p>Triplet Island là portfolio có thể khám phá sau tay lái. Từ xưởng dự án, bạn có thể chạy thử sân drift hoặc đi tiếp theo cung đường lên mũi phía bắc.</p><div class="projectTech"><span>JavaScript</span><span>Three.js</span></div>',
 
 ];
 $('inspectCar').onclick=()=>islandView.inspectCar(!islandView.inspecting);
@@ -219,12 +222,20 @@ $('zoomIn').onclick=()=>islandView.zoomCar(.82);
 $('zoomOut').onclick=()=>islandView.zoomCar(1/.82);
 const weatherMenu=$('weatherMenu'),weatherToggle=weatherMenu.querySelector('summary');
 const weatherOptions=[...weatherMenu.querySelectorAll('[data-weather]')];
+const weatherIcon=$('weatherIcon');
+const weatherNames={day:'Trời quang',night:'Trời đêm',cloud:'Nhiều mây',rain:'Mưa'};
+function syncWeatherIcon(){
+ const icon=islandView.weather.icon;
+ if(weatherIcon.dataset.icon===icon)return;
+ weatherIcon.dataset.icon=icon;
+ const label='Thời tiết · '+weatherNames[icon];
+ weatherToggle.setAttribute('aria-label',label);weatherToggle.title=label;
+}
 for(const option of weatherOptions)option.onclick=()=>{
  islandView.weather.setMode(option.dataset.weather);
  if(enabled&&engine?.context.state!=='running')initAudio();
  for(const item of weatherOptions)item.setAttribute('aria-pressed',String(item===option));
- $('weatherIcon').textContent=option.querySelector('span').textContent;
- weatherToggle.setAttribute('aria-label','Thời tiết, '+option.textContent.trim().replace(/^\S+\s+/,''));
+ syncWeatherIcon();
  weatherMenu.open=false;
  weatherToggle.focus();
 };
@@ -252,57 +263,165 @@ $('driveCar').onclick=()=>{islandView?.inspectCar(false);begin()};
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&islandView?.inspecting)islandView.inspectCar(false)});
 function begin(){if(enabled&&engine?.context.state!=='running')initAudio();if(islandView?.inspecting)islandView.inspectCar(false);driving=true;document.body.classList.add('driving');dirty=true}
 function openPanel(){if(islandView?.inspecting)islandView.inspectCar(false);pressed.clear();islandView?.touchControls.reset();state.velocity=0;if(!panel.open)panel.showModal();dirty=true}
-function contactButtons(){
- return '<h2 id="panelTitle">Bến kết nối</h2><p>Lái vào một ô màu bên hải đăng hoặc chọn điểm đến bên dưới.</p><div class="contactList">'+contactPads.map((p,i)=>'<button class="routeBtn" data-pad="'+i+'"><b style="background:'+p.color+'">'+p.mark+'</b>'+p.name+'<span>'+p.action+'</span></button>').join('')+'</div>';
+function contactIcon(p,style){
+ return '<img class="'+style+'" style="background:'+p.color+'" src="'+contactIconUrl(p.id)+'" alt="">';
 }
-function openContact(i,jump=false){
- const pad=contactPads[i];begin();if(jump){state.x=pad.x;state.z=pad.z}
- lastPad=pad;lastStop=2;visited.add(2);openPanel();
- $('content').innerHTML='<div class="eyebrow"><i></i> BẾN KẾT NỐI</div><div class="contactMark" style="background:'+pad.color+'">'+pad.mark+'</div><h2 id="panelTitle">'+pad.name+'</h2><p>'+pad.detail+'</p><a class="action" href="'+pad.url+'" target="_blank" rel="noopener noreferrer">'+pad.action+'</a> <button id="backToDrive" class="backToDrive">Tiếp tục lái</button>';
+function contactButtons(){
+ return '<h2 id="panelTitle" class="stationTitle">Bến kết nối</h2><div class="contactList">'+contactPads.map((p,i)=>'<button class="routeBtn" data-pad="'+i+'">'+contactIcon(p,'contactIcon')+p.name+'<span>'+p.action+'</span></button>').join('')+'</div>';
+}
+function openContact(i){
+ const pad=contactPads[i];begin();visited.add(2);panel.classList.remove('atlasOpen');openPanel();
+ $('content').innerHTML='<div class="eyebrow"><i></i> BẾN KẾT NỐI</div>'+contactIcon(pad,'contactMark')+'<h2 id="panelTitle">'+pad.name+'</h2><p>'+pad.detail+'</p><a class="action" href="'+pad.url+'" target="_blank" rel="noopener noreferrer">'+pad.action+'</a> <button id="backToDrive" class="backToDrive">Tiếp tục lái</button>';
  $('backToDrive').onclick=()=>panel.close();
 }
 function station(i,jump=false){
  panel.classList.remove('atlasOpen');
- begin();if(jump){state.z=stops[i].z;state.x=stops[i].x}lastStop=i;visited.add(i);openPanel();
- $('content').innerHTML='<div class="eyebrow"><i></i> TRẠM 0'+(i+1)+' / 03</div>'+(i===2?contactButtons():profiles[i])+'<div><button class="action" id="resume">'+(visited.size===3?'Trở về xuất phát':'Tiếp tục lái')+'</button></div>';
- $('content').querySelectorAll('[data-pad]').forEach(b=>b.onclick=()=>openContact(Number(b.dataset.pad),true));
- $('resume').onclick=()=>{if(visited.size===3)reset();panel.close()};
+ panel.classList.toggle('driverCard',i===0);
+ begin();if(jump)setCarPosition(...stops[i].arrival);visited.add(i);openPanel();
+ const heading=i===0?'<div class="driverHeader"><i aria-hidden="true"></i> Hồ sơ tay đua</div>':
+   '<div class="eyebrow"><i></i> TRẠM 0'+(i+1)+' / 03 · '+(i===1?'DỰ ÁN':'KẾT NỐI')+'</div>';
+ $('content').innerHTML=heading+(i===2?contactButtons():profiles[i])+'<div class="stationFooter"><button class="action" id="resume">Tiếp tục lái</button></div>';
+ $('content').querySelectorAll('[data-pad]').forEach(b=>b.onclick=()=>openContact(Number(b.dataset.pad)));
+ $('resume').onclick=()=>panel.close();
 }
+function guideToGP(){
+ if(race||loading||!islandView.ready)return;
+ if(panel.open)panel.close();
+ begin();routeTarget=gpEntrance;minimap();
+}
+function joinCircuit(){
+ race=islandView.getCircuit();
+ race.join();
+ $('map').blur();$('map').disabled=true;
+ if(routeTarget===gpEntrance)routeTarget=null;
+ document.body.classList.add('racing');
+ updateNearbyArea();minimap();
+}
+function exitRace(shortcut=true){
+ if(!race)return;
+ window.gpTiming?.cancel();
+ race=null;$('map').disabled=false;
+ document.body.classList.remove('racing');
+ if(shortcut)setCarPosition(0,gpGate-4,Math.PI);
+ else{
+   state.gear=Math.min(state.gear,gearRatios.length);
+   state.velocity=Math.min(state.velocity,topSpeed);
+ }
+ updateNearbyArea();minimap();
+}
+$('raceEntry').onclick=guideToGP;
+$('raceExit').onclick=()=>exitRace();
+$('mapMode').onclick=()=>race?.toggleMap();
+$('raceReset').onclick=()=>race?.reset();
+function openArea(area){
+ if(area.kind==='station'){station(area.index);return}
+ if(area.kind==='contact'){openContact(area.index);return}
+ const place=landmarks[area.index];
+ panel.classList.remove('atlasOpen');begin();openPanel();
+ $('content').innerHTML='<div class="eyebrow"><i></i> '+place.detail+'</div><h2 id="panelTitle">'+place.title+'</h2><p>'+place.description+'</p><button class="action" id="resume">Tiếp tục lái</button>';
+ if(place.title==='Mũi Hải Phong'){
+   const button=document.createElement('button');button.className='action';button.textContent='Chỉ đường tới Triplet GP';
+   button.onclick=guideToGP;$('resume').before(button);
+ }
+ $('resume').onclick=()=>panel.close();
+}
+const areaButton=$('areaAction');
+function updateNearbyArea(){
+ let target=null,nearest=1.65;
+ if(!race&&driving&&!islandView.inspecting)for(const area of interactionAreas){
+   const distance=distanceToArea(state.x,state.z,area)+Math.hypot(state.x-area.x,state.z-area.z)*.045;
+   if(distance<nearest){nearest=distance;target=area}
+ }
+ if(target===nearbyArea)return;
+ nearbyArea=target;areaButton.hidden=!target;
+ if(target)$('areaName').textContent='Xem '+target.title;
+}
+areaButton.onclick=()=>{if(nearbyArea)openArea(nearbyArea)};
 function setCarPosition(x,z,angle){
  pressed.clear();
- Object.assign(state,{x,z,angle,velocity:0,steer:0,rpm:idleRPM,gear:1,shift:0,load:0,brake:false});
- lastPad=null;lastStop=-1;impactStrength=impactCooldown=0;islandView?.snapCamera();dirty=true;
+ Object.assign(state,{x,z,angle,velocity:0,steer:0,rpm:idleRPM,gear:1,shift:0,load:0,throttle:0,brake:false});
+ impactStrength=impactCooldown=0;islandView?.snapCamera();dirty=true;
 }
-function reset(){restoreProps();setCarPosition(0,-8,0);driving=false;document.body.classList.remove('driving')}
+function reset(){if(race){race.reset();return}restoreProps();islandView?.letters.reset();setCarPosition(0,-8,0);routeTarget=gpEntrance;driving=false;updateNearbyArea();document.body.classList.remove('driving')}
 $('respawn').onclick=()=>{if(islandView?.inspecting)islandView.inspectCar(false);reset();settings.open=false;settings.querySelector('summary').focus()};
+function currentDestination(){return routeTarget??stops.find((_,i)=>!visited.has(i))}
+function routeTo(place){return getRoadNetwork().navigate(state.x,state.z,place)}
 function showRoute(){
- openPanel();panel.classList.add('atlasOpen');
- const subtitles=['Nhà mái ngói','Xưởng dự án','Bến hải đăng'];
- const buttons=stops.map((s,i)=>'<button class="atlasStop" data-stop="'+i+'"><b>0'+(i+1)+'</b><span><strong>'+s.title+'</strong><small>'+subtitles[i]+'</small></span><i>'+(visited.has(i)?'Đã ghé':'')+'</i></button>').join('');
- const places=landmarks.map((place,i)=>'<button class="atlasLandmark" data-place="'+i+'"><i style="background:'+place.color+'"></i><span>'+place.title+'<small>'+place.detail+'</small></span></button>').join('');
- $('content').innerHTML='<div class="atlasHeading"><h2 id="panelTitle">Bản đồ hành trình</h2><small>'+visited.size+' / 3 trạm đã ghé</small></div><div class="atlasDrawing"><canvas id="routeChart" aria-label="Bản đồ đảo và vị trí hiện tại của xe"></canvas><span><i></i> Vị trí của bạn</span></div><div class="atlasStops">'+buttons+'</div><div class="atlasLandmarks">'+places+'</div><button id="home" class="atlasHome">Về vạch xuất phát</button>';
- const chart=$('routeChart'),pins=paintIslandMap(chart,true);
- function marker(e){
-   const r=chart.getBoundingClientRect();
-   return pins.findIndex(p=>Math.hypot(p.x*r.width-(e.clientX-r.left),p.y*r.height-(e.clientY-r.top))<Math.max(12,r.width*.027))
- }
- function visitLandmark(i){begin();setCarPosition(...landmarks[i].arrival);panel.close()}
- chart.onclick=e=>{const i=marker(e);if(i>=stops.length)visitLandmark(i-stops.length);else if(i>=0)station(i,true)};
- chart.onpointermove=e=>{const i=marker(e);chart.style.cursor=i>=0?'pointer':'default';paintIslandMap(chart,true,i)};
- const rows=$('content').querySelectorAll('[data-stop]');
- rows.forEach(b=>{const i=Number(b.dataset.stop);b.onclick=()=>station(i,true);b.onmouseenter=b.onfocus=()=>paintIslandMap(chart,true,i);b.onmouseleave=b.onblur=()=>paintIslandMap(chart,true)});
- $('content').querySelectorAll('[data-place]').forEach(b=>{
-   const i=Number(b.dataset.place);
-   b.onclick=()=>visitLandmark(i);
-   b.onmouseenter=b.onfocus=()=>paintIslandMap(chart,true,stops.length+i);
-   b.onmouseleave=b.onblur=()=>paintIslandMap(chart,true);
+ if(race){race.toggleMap();return}
+ openPanel();panel.classList.remove('driverCard');panel.classList.add('atlasOpen');
+ const destinations=[...stops,...landmarks];
+ const icon=path=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+ $('content').innerHTML=`
+   <div class="atlasHeading">
+     <h2 id="panelTitle">Bản đồ hành trình</h2><small>${visited.size}/3 trạm đã ghé</small>
+   </div>
+   <div class="atlasDrawing">
+     <canvas id="routeChart" aria-label="Bản đồ đảo và vị trí hiện tại của xe"></canvas>
+     <div class="atlasPins" role="group" aria-label="Chọn điểm đến"></div>
+     <span class="atlasLegend"><i></i> Vị trí của bạn</span>
+   </div>
+   <div class="atlasNavigate">
+     <div class="atlasChoice" aria-live="polite"><strong id="atlasDestination"></strong><small id="atlasDistance"></small></div>
+     <button id="atlasGuide">${icon('M3 11 21 3l-8 18-2-8Z')}Chỉ đường</button>
+     <button id="atlasJump">${icon('M4 6l6 6-6 6m9-12 6 6-6 6')}Đến ngay</button>
+   </div>
+   <div class="atlasFooter">
+     <button id="home">${icon('M4 10 12 3l8 7v10h-6v-6H4Z')}Về vạch xuất phát</button>
+     <button id="atlasAuto"${routeTarget?'':' hidden'}>${icon('M20 10a8 8 0 1 0-1 6M20 4v6h-6')}Chỉ đường tự động</button>
+   </div>`;
+ const chart=$('routeChart'),layer=panel.querySelector('.atlasPins');
+ let selected=Math.max(0,destinations.indexOf(currentDestination()));
+ const pins=destinations.map((place,i)=>{
+   const pin=document.createElement('button'),tip=document.createElement('span');
+   pin.className='atlasPin';
+   pin.type='button';pin.setAttribute('aria-label',place.title);
+   pin.style.setProperty('--pin-color',i<stops.length?place.color:'#fff9eb');
+   pin.dataset.number=i<stops.length?String(i+1):'';
+   tip.textContent=place.title;pin.append(tip);
+   pin.onclick=()=>select(i);
+   layer.append(pin);
+   return pin;
  });
+ function select(i){
+   selected=i;
+   const place=destinations[i],preview=routeTo(place);
+   $('atlasDestination').textContent=place.title;
+   $('atlasDistance').textContent=preview?.arrived?'Đã đến nơi':preview?Math.round(preview.distance)+' m · '+(place.detail||'Trạm '+(i+1)):'';
+   const positions=paintIslandMap(chart,preview,islandView.mapTrees);
+   pins.forEach((pin,j)=>{
+     const {x,y}=positions[j];
+     pin.style.left=x*100+'%';pin.style.top=y*100+'%';
+     pin.classList.toggle('nearLeft',x<.28);
+     pin.classList.toggle('nearRight',x>.72);
+     pin.classList.toggle('nearTop',y<.2);
+     pin.setAttribute('aria-pressed',String(j===i));
+   });
+ }
+ select(selected);
+ $('atlasGuide').onclick=()=>{routeTarget=destinations[selected];begin();panel.close()};
+ $('atlasJump').onclick=()=>{
+   routeTarget=destinations[selected]===gpEntrance?gpEntrance:null;
+   if(selected<stops.length){station(selected,true);return}
+   begin();setCarPosition(...destinations[selected].arrival);panel.close();
+ };
+ $('atlasAuto').onclick=()=>{routeTarget=null;panel.close()};
  $('home').onclick=()=>{reset();panel.close()};
 }
-$('close').onclick=()=>panel.close();panel.onclick=e=>{if(e.target===panel){const b=panel.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)panel.close()}};panel.onclose=()=>{lastTime=0;lastHud=-Infinity;panel.classList.remove('atlasOpen');dirty=true};$('start').onclick=begin;$('menu').onclick=showRoute;$('map').onclick=showRoute;
+$('close').onclick=()=>panel.close();panel.onclick=e=>{if(e.target===panel){const b=panel.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)panel.close()}};panel.onclose=()=>{lastTime=0;lastHud=lastMini=-Infinity;panel.classList.remove('atlasOpen','driverCard');dirty=true};$('start').onclick=begin;$('menu').onclick=showRoute;$('map').onclick=showRoute;
 const aliases={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d'};
 function key(e,down){
+ if(panel.open)return;
  const raw=e.key.toLowerCase(),k=aliases[raw]||raw;
+ if(race&&down&&!e.repeat&&!settings.open&&!weatherMenu.open&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+   if(k==='escape'){exitRace();return}
+   if(k==='r'){race.reset();return}
+ }
+ if(k==='e'||k==='m'){
+   if(!down||e.repeat||e.altKey||e.ctrlKey||e.metaKey||loading||weatherMenu.open||settings.open||panel.open||islandView?.inspecting)return;
+   if(k==='e'&&nearbyArea){e.preventDefault();openArea(nearbyArea)}
+   if(k==='m'){e.preventDefault();showRoute()}
+   return;
+ }
  if(!['w','a','s','d'].includes(k))return;
  if(!down){pressed.delete(k);return}
  if(loading||weatherMenu.open||settings.open||panel.open||islandView?.inspecting)return;
@@ -369,52 +488,87 @@ document.addEventListener('visibilitychange',()=>{
  if(!loading)mixSound();
  else if(document.hidden)master.gain.setTargetAtTime(0,engine.context.currentTime,.03);
 });
-function minimap(){paintIslandMap($('mini'))}
-const revTicks=Array.from({length:14},(_,index)=>{
- const tick=document.createElement('i');
- tick.style.setProperty('--tick-angle',(-97.5+index*15)+'deg');
- return tick;
+function minimap(){
+ const route=!race&&(driving||routeTarget)?routeTo(currentDestination()):null;
+ paintMinimap($('mini'),route);
+}
+// Arrange three banks of five lights around the top of the gear indicator.
+const shiftLights=$('shiftLights');
+const shiftLeds=Array.from({length:15},(_,i)=>{
+ const dot=document.createElementNS('http://www.w3.org/2000/svg','circle');
+ const angle=(i-7)*.148;
+ dot.setAttribute('cx',176+63*Math.sin(angle));
+ dot.setAttribute('cy',78-63*Math.cos(angle));
+ dot.setAttribute('r',3.45);
+ dot.style.setProperty('--led',['#3fffa4','#ff3853','#889eff'][Math.floor(i/5)]);
+ shiftLights.append(dot);
+ return dot;
 });
-$('bars').append(...revTicks);
+function setMeter(id,fraction){
+ const offset=100-Math.round(100*Math.max(0,Math.min(1,fraction)));
+ $(id).setAttribute('stroke-dashoffset',offset);
+}
 function update(dt){
  let wheelTravel=0;
  if(!panel.open&&!document.hidden){
    simTime+=dt;impactCooldown=Math.max(0,impactCooldown-dt);impactStrength*=Math.exp(-dt*11);
-   const moved=moveProps(dt,driving);dirty||=moved;
+   const moved=!race&&moveProps(dt,driving);dirty||=moved;
  }
  if(driving&&!panel.open){
  const oldVelocity=state.velocity,oldAngle=state.angle;
- const {throttle,steer}=islandView.touchControls;
- updatePowertrain(dt,Math.max(Number(pressed.has('w')),throttle),Math.max(Number(pressed.has('s')),-throttle));
+ const {throttle,steer,braking}=islandView.touchControls.sample(state.angle,state.velocity);
+ const gas=Math.max(Number(pressed.has('w')),throttle);
+ const reverse=Math.max(Number(pressed.has('s')),-throttle);
  const turn=Math.max(-1,Math.min(1,Number(pressed.has('d'))-Number(pressed.has('a'))+steer));
- state.steer+=(turn-state.steer)*Math.min(1,dt*8);
- state.angle+=state.steer*2.35*dt*Math.tanh(state.velocity*.75)/(1+Math.max(0,Math.abs(state.velocity)-7)*.065);
- const distanceStep=state.velocity*dt;
- const nx=state.x+Math.sin(state.angle)*distanceStep,nz=state.z+Math.cos(state.angle)*distanceStep;
- const inWater = Math.hypot((nx-pond.x)/pond.rx,(nz-pond.z)/pond.rz)<1;
- const blocked=touchesTriplet(nx,nz)||!islandView.inside(nx,nz,1)||islandView.blocked(nx,nz)||inWater||buildingBounds.some(([x,z,rx,rz])=>Math.abs(nx-x)<rx&&Math.abs(nz-z)<rz);
- if(blocked){
-   if(Math.abs(state.velocity)>1.2){
-     playImpact(Math.abs(state.velocity),'solid');islandView?.bump(nx,nz,Math.abs(state.velocity));state.velocity*=-.29;
-   }else state.velocity=0;
- }else{state.x=nx;state.z=nz;wheelTravel=distanceStep}
- dirty||=oldVelocity!==state.velocity||state.velocity!==0||oldAngle!==state.angle||Math.abs(state.rpm-idleRPM)>5;
- const distance=s=>Math.hypot(state.x-s.x,state.z-s.z);
- if(lastStop>=0&&distance(stops[lastStop])>2.6)lastStop=-1;
- if(lastPad&&distance(lastPad)>1.65)lastPad=null;
- const hitPad=contactPads.findIndex(p=>p!==lastPad&&distance(p)<1.08);
- if(hitPad>=0)openContact(hitPad);
- else{const i=stops.findIndex((s,n)=>n!==lastStop&&distance(s)<1.7);if(i>=0)station(i)}
+ // Bound the distance swept per contact test, including on slow mobile frames.
+ const steps=Math.max(1,Math.ceil(dt*120));
+ for(let step=0;step<steps;step++){
+   const tick=dt/steps;
+   const response=turn===0?13:10-Math.min(3,Math.abs(state.velocity)*.05);
+   state.steer+=(turn-state.steer)*(1-Math.exp(-tick*response));
+   updatePowertrain(tick,gas,reverse,braking&&!gas&&!reverse);
+   state.angle+=steeringRate(state.velocity,state.steer,!!race)*tick;
+   const distanceStep=state.velocity*tick;
+   const nx=state.x+Math.sin(state.angle)*distanceStep,nz=state.z+Math.cos(state.angle)*distanceStep;
+   if(race){
+     const returning=returningToIsland(state.x,state.z,nx,nz);
+     wheelTravel+=race.move(nx,nz,tick);
+     if(panel.open)break;
+     if(returning){exitRace(false);break}
+   }else{
+     const inWater = Math.hypot((nx-pond.x)/pond.rx,(nz-pond.z)/pond.rz)<1;
+     const blocked=!islandView.inside(nx,nz,1)||islandView.blocked(nx,nz)||inWater||buildingBounds.some(([x,z,rx,rz])=>Math.abs(nx-x)<rx&&Math.abs(nz-z)<rz);
+     if(blocked){
+       if(Math.abs(state.velocity)>1.2){
+         playImpact(Math.abs(state.velocity),'solid');islandView?.bump(nx,nz,Math.abs(state.velocity));state.velocity*=-.29;
+       }else state.velocity=0;
+     }else{
+       if(!islandView.inspecting&&islandView.letters.hitByCar(state,nx,nz)){
+         playImpact(Math.abs(state.velocity),'crate');state.velocity*=.96;
+       }
+       state.x=nx;state.z=nz;wheelTravel+=distanceStep;
+       if(nz>=gpGate)joinCircuit();
+     }
+   }
  }
+ dirty||=oldVelocity!==state.velocity||state.velocity!==0||oldAngle!==state.angle||Math.abs(state.rpm-idleRPM)>5;
+ }
+ if(race){race.clock(performance.now())}
+ else{islandView.letters.update(dt);updateNearbyArea()}
+ mapPending||=dirty;
+ if(mapPending&&(simTime-lastMini>=.034||!driving)){lastMini=simTime;mapPending=false;minimap()}
  hudPending||=dirty;
- if(hudPending&&(simTime-lastHud>=.10||!driving)){
-   lastHud=simTime;hudPending=false;minimap();
+ if(hudPending&&(simTime-lastHud>=.05||!driving)){
+   lastHud=simTime;hudPending=false;
    const v=Math.round(Math.abs(state.velocity)*3.6);
-   $('speed').textContent=String(v).padStart(3,'0');
-   $('gear').textContent=v?(state.velocity>0?'D'+state.gear:'R'):'N';
-   $('count').textContent=String(visited.size).padStart(2,'0')+' / 03';
-   const litTicks=state.rpm/redlineRPM*revTicks.length;
-   revTicks.forEach((tick,index)=>tick.classList.toggle('on',index<litTicks));
+   $('speed').textContent=String(v);
+   $('gear').textContent=v?(state.velocity>0?state.gear:'R'):'N';
+   $('engineRPM').textContent=Math.round(state.rpm);
+   const lit=Math.round(15*Math.max(0,state.rpm-idleRPM)/(8500-idleRPM));
+   shiftLeds.forEach((dot,i)=>dot.classList.toggle('lit',i<lit));
+   shiftLights.classList.toggle('shiftNow',state.rpm>=8400);
+   setMeter('gasMeter',state.throttle);
+   setMeter('brakeMeter',state.brake?1:0);
    const distance=s=>(s.x-state.x)**2+(s.z-state.z)**2;
    const place=landmarks.find(s=>distance(s)<16**2);
    const next=stops.filter((s,i)=>!visited.has(i)).sort((a,b)=>distance(a)-distance(b))[0];
@@ -432,6 +586,7 @@ function frame(t){
    const elapsed=lastTime?t-lastTime:0;updateGraphics(elapsed);
    const wheelTravel=update(Math.min(.085,elapsed/1000));
    islandView.render(t,false,wheelTravel);
+   syncWeatherIcon();
    lastTime=t;
  }else{lastTime=0;sampleMs=sampleFrames=0;if(engine)mixSound()}
  requestAnimationFrame(frame);

@@ -1,12 +1,13 @@
 // The GT3 source is in metres, with the nose facing positive Z.
 function buildIslandGT3(model,environment){
   const T=window.THREE;
-  const plateText='62AM - 999.99';
+  const plateText='62A - 999.99';
   const raceRed='#c0131d', decalWhite='#f6f8fb';
   const wheelOutset=.047,wheelLift=.048;
-  const shine=new Set(),panels=[],wheels=[],wheelMotion=new Map();
+  const shine=new Set(),panels=[],wheelMotion=new Map(),brakeParts=[];
+  let calipers;
   const modelScale=.93;
-  const rearLights={brake:{value:0},running:{value:1}};
+  const rearLights={brake:{value:0},running:{value:1},front:{value:0}};
   const paint=new T.MeshPhysicalMaterial({color:raceRed,metalness:.20,roughness:.38,specularIntensity:.62,clearcoat:.36,clearcoatRoughness:.31,envMap:environment,envMapIntensity:.40});
   const carbon=new T.MeshStandardMaterial({color:'#161a20',metalness:.12,roughness:.57,envMap:environment,envMapIntensity:.48});
   const aeroTrim=carbon.clone();aeroTrim.color.set('#222227');aeroTrim.side=T.DoubleSide;
@@ -80,6 +81,26 @@ function buildIslandGT3(model,environment){
       const shell=paint.clone();shell.vertexColors=true;shine.add(shell);
       o.material=shell;panels.push(o);paintPanels(o);return;
     }
+    if(m.name.endsWith('LightA_Material')){
+      // LightA includes both ends of the car. Restrict emission to the front optics.
+      const pos=o.geometry.attributes.position,coords=new Float32Array(pos.count*3);
+      const point=new T.Vector3();
+      for(let i=0;i<pos.count;i++)point.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld).toArray(coords,i*3);
+      o.geometry.setAttribute('lensPosition',new T.BufferAttribute(coords,3));
+      m.onBeforeCompile=shader=>{
+        shader.uniforms.headlampPower=rearLights.front;
+        shader.vertexShader='attribute vec3 lensPosition; varying vec3 vLens;\n'+
+          shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLens=lensPosition;');
+        shader.fragmentShader='uniform float headlampPower; varying vec3 vLens;\n'+
+          shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+            vec2 lens=vec2(abs(vLens.x)-.70,(vLens.y-.657)*1.18);
+            float beam=1.0-smoothstep(.038,.088,length(lens));
+            float led=1.0-smoothstep(.011,.024,length(abs(lens)-vec2(.070,.066)));
+            float face=smoothstep(1.45,1.58,vLens.z)*(1.0-smoothstep(.125,.155,length(lens)));
+            totalEmissiveRadiance+=vec3(.78,.90,1.)*headlampPower*face*(.32+beam*3.2+led*5.0);`);
+      };
+      m.customProgramCacheKey=()=>'gt3-front-optics';
+    }
     if(m.name==='RED_GLASS'){
       // The source has one mesh for the light bar, center brake light and lower reflectors.
       const positions=o.geometry.attributes.position,heights=new Float32Array(positions.count);
@@ -108,7 +129,7 @@ function buildIslandGT3(model,environment){
     }
     if(m.name.includes('Calliper')){
       m.color.set('#efae30');m.map=null;m.roughness=.34;m.metalness=.20;
-      // Calipers share a mesh, so move each half with its wheel offset while keeping it fixed.
+      calipers=o;
       const positions=o.geometry.attributes.position,aligned=new Float32Array(positions.count*3);
       const point=new T.Vector3(),toLocal=o.matrixWorld.clone().invert();
       for(let i=0;i<positions.count;i++){
@@ -195,6 +216,7 @@ function buildIslandGT3(model,environment){
     for(const [x,y,z,w] of [[.877,.301,1.053,.106],[.832,.307,-1.105,.094]]){
       const mark=part(new T.PlaneGeometry(w,.028),caliperMark,side*(x+wheelOutset),y+wheelLift,z);
       mark.name='Brembo caliper decal';mark.rotation.y=side*Math.PI/2;
+      brakeParts.push(mark);
       mark.castShadow=false;
     }
   }
@@ -305,17 +327,92 @@ function buildIslandGT3(model,environment){
     inner.rotation.x=-Math.PI/2;
     part(backing,exhaustBore,x,.226,endZ+.111).rotation.y=Math.PI;
   }
-  // Recenter the individual wheels after quantization so the rims rotate on their own axles.
+  const rig=mountGT3Wheels(T,model,calipers,brakeParts,wheelMotion,modelScale,wheelOutset,wheelLift);
+  return {...rig,materials:shine,rearLights};
+}
+
+function mountGT3Wheels(T,model,calipers,brakeParts,wheelMotion,modelScale,wheelOutset,wheelLift){
+  const holder=new T.Group(),body=new T.Group(),wheels=[];
+  // The GLB combines all four calipers. Split their triangles by corner so
+  // they follow steering, but never rotate with the discs.
+  if(calipers){
+    const {index,attributes}=calipers.geometry,point=new T.Vector3();
+    const corners=Array.from({length:4},()=>[]);
+    for(let i=0;i<index.count;i+=3){
+      point.fromBufferAttribute(attributes.position,index.getX(i)).applyMatrix4(calipers.matrixWorld);
+      corners[(point.x>0?1:0)+(point.z>0?2:0)].push(index.getX(i),index.getX(i+1),index.getX(i+2));
+    }
+    for(const indices of corners){
+      if(!indices.length)continue;
+      const part=calipers.clone();
+      part.geometry=calipers.geometry.clone();
+      part.geometry.setIndex(indices);
+      calipers.parent.add(part);
+      brakeParts.push(part);
+    }
+    calipers.removeFromParent();
+  }
+  model.updateMatrixWorld(true);
   for(const name of ['wheel_rp','wheel_lp','wheel_rn','wheel_ln']){
     const wheel=model.getObjectByName(name);if(!wheel)continue;
-    const b=new T.Box3().setFromObject(wheel),center=b.getCenter(new T.Vector3());const pivot=new T.Group();
+    const b=new T.Box3().setFromObject(wheel),center=b.getCenter(new T.Vector3());
+    const side=Math.sign(center.x),front=center.z>0;
+    const steering=new T.Group(),axle=new T.Group(),pivot=new T.Group();
     const radius=(b.max.y-b.min.y)*.5*modelScale;
-    pivot.position.copy(center);model.add(pivot);pivot.attach(wheel);
-    pivot.position.x+=Math.sign(center.x)*wheelOutset;pivot.position.y+=wheelLift;
-    wheels.push({pivot,radius,motion:wheelMotion.get(wheel)});
+    steering.position.copy(center);
+    holder.add(steering);steering.add(axle);axle.add(pivot);
+    // Camber is already baked into the GT3 vertices. Preserve the resting
+    // pose while spinning around the actual hub normal instead of world X.
+    axle.rotation.z=side*T.MathUtils.degToRad(front?1:2);
+    pivot.attach(wheel);
+    steering.position.x+=side*wheelOutset;
+    steering.position.y+=wheelLift;
+    wheels.push({steering,pivot,front,side,radius,motion:wheelMotion.get(wheel)});
   }
-  model.position.y-=.048;
-  const holder=new T.Group();holder.add(model);holder.rotation.y=Math.PI;
-  holder.scale.setScalar(modelScale);return {holder,wheels,materials:shine,rearLights};
+  for(const part of brakeParts){
+    const point=new T.Vector3();
+    if(part.geometry.index)point.fromBufferAttribute(part.geometry.attributes.position,part.geometry.index.getX(0));
+    point.applyMatrix4(part.matrixWorld);
+    const corner=wheels.find(w=>w.side===Math.sign(point.x)&&w.front===(point.z>0));
+    corner?.steering.attach(part);
+  }
+  for(const w of wheels)w.steering.position.y-=wheelLift;
+  // Roll and dive around a low chassis pivot, leaving tire contact on the road.
+  body.position.y=.32;
+  model.position.y-=wheelLift+body.position.y;
+  body.add(model);holder.add(body);
+  holder.rotation.y=Math.PI;holder.scale.setScalar(modelScale);
+  return {holder,body,wheels,turn:0,speedEffect:0,lastVelocity:0};
+}
+
+function animateGT3(rig,dt,travel,driver,onTrack,active,reduced,impact){
+  const {body,holder,wheels}=rig;
+  const velocity=active?driver.velocity:0,speed=Math.abs(velocity);
+  const steer=active?driver.steer:0,rate=steeringRate(velocity,steer,onTrack);
+  const acceleration=dt>0?(velocity-rig.lastVelocity)/dt:0;
+  rig.lastVelocity=velocity;
+  const smooth=(from,to,hz)=>from+(to-from)*(1-Math.exp(-hz*dt));
+  const effects=active&&!reduced;
+  const load=Math.tanh(rate*velocity/23);
+  rig.turn=effects?smooth(rig.turn,load,9):0;
+  rig.speedEffect=effects?smooth(rig.speedEffect,Math.min(1,speed/(onTrack?trackTopSpeed:topSpeed)),5):0;
+  const dive=.021*Math.tanh(-acceleration/16);
+  body.rotation.x=effects?smooth(body.rotation.x,dive+impact,10):0;
+  body.rotation.z=-rig.turn*.048;
+  // A small slip angle lets the nose lead the direction of travel on fast bends.
+  holder.rotation.y=Math.PI-rig.turn*rig.speedEffect*.105;
+  const curvature=velocity?rate/velocity:0;
+  for(const {steering,pivot,radius,motion,front,side} of wheels){
+    // Inside and outside wheels follow concentric arcs. Fade to full steering
+    // lock at walking pace, where the game's assisted yaw is strongest.
+    const lane=1+side*.76*curvature;
+    const lock=steer*.49/(1+speed*.047);
+    steering.rotation.y=front?-lock*(1-side*steer*.10):0;
+    const rolling=1+(Math.max(.65,Math.min(1.35,lane))-1)*Math.min(1,speed/6);
+    const step=travel*rolling/radius;
+    pivot.rotation.x=(pivot.rotation.x+step)%(2*Math.PI);
+    const blur=Math.min(1,Math.max(0,(speed-2)/10));
+    motion.value=active?smooth(motion.value,blur,18):0;
+  }
 }
 

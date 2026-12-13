@@ -1,24 +1,21 @@
 // Contact destinations used by the island and the route map.
 const islandAddress='https://tam.sikido.com/';
 const contactPads=[
-  {id:'website',name:'Website',mark:'WWW',color:'#247d78',x:5.4,z:-6.85,action:'Mở trang cá nhân',url:islandAddress,detail:'Trang cá nhân của Tran Thanh Tam.'},
-  {id:'facebook',name:'Facebook',mark:'f',color:'#316bcc',x:8.2,z:-6.85,action:'Chia sẻ lên Facebook',url:'https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(islandAddress),detail:'Chia sẻ trang cá nhân của Tâm lên Facebook.'},
-  {id:'linkedin',name:'LinkedIn',mark:'in',color:'#276482',x:11,z:-6.85,action:'Chia sẻ lên LinkedIn',url:'https://www.linkedin.com/sharing/share-offsite/?url='+encodeURIComponent(islandAddress),detail:'Chia sẻ trang cá nhân của Tâm lên LinkedIn.'}
+  {id:'website',name:'Website',color:'#128a7e',x:5.4,z:-6.85,action:'Mở trang cá nhân',url:islandAddress,detail:'Trang cá nhân của Tran Thanh Tam.'},
+  {id:'facebook',name:'Facebook',color:'#1877f2',x:8.2,z:-6.85,action:'Chia sẻ lên Facebook',url:'https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(islandAddress),detail:'Chia sẻ trang cá nhân của Tâm lên Facebook.'},
+  {id:'linkedin',name:'LinkedIn',color:'#0878ae',x:11,z:-6.85,action:'Chia sẻ lên LinkedIn',url:'https://www.linkedin.com/sharing/share-offsite/?url='+encodeURIComponent(islandAddress),detail:'Chia sẻ trang cá nhân của Tâm lên LinkedIn.'}
 ];
 
 const playProps=[
-  ['cone',-1.14,-5.30],['cone',1.55,-4.70],['cone',-.87,-3.72],
-  ['crate',.52,.65],['crate',-3.2,2.95],['crate',-3.95,3.55],['ball',-3.65,-8.8],
+  ['cone',-6.4,-10.6],['cone',-8.1,-10.9],['cone',-9.8,-11],
+  ['crate',-12.5,8.4],['crate',-13.4,8.4],['crate',-13.4,9.3],['ball',-4,-10],
   ['cone',2.6,9.5],['ball',8.1,.65],
   ['cone',32.3,69],['cone',39.8,69],['cone',44.7,66.3],['cone',44.7,70.2],
-  ['crate',26.4,65.8],['crate',26.6,66.8],['ball',46.2,17.2],['ball',3.5,77.8]
+  ['crate',26.4,65.8],['crate',26.6,66.8],['ball',46.2,17.2],['ball',3.5,77.8],
+  ['cone',-43.7,142.6],['cone',-47.8,147.1],['cone',-55.5,133.9],['cone',52.3,158.9],['ball',58.9,160.7]
 ].map(([type,x,z])=>({type,x,z,homeX:x,homeZ:z,vx:0,vz:0,y:0,vy:0,yaw:0,tilt:0,spin:0,roll:0,cooldown:0,broken:false,respawnIn:0,radius:type==='crate'?.49:type==='ball'?.42:.31}));
 
-const tripletSite={x:-6.55,z:-.95,angle:.43};
-function touchesTriplet(x,z,margin=.48){
- const dx=x-tripletSite.x,dz=z-tripletSite.z,a=tripletSite.angle;
- return Math.abs(dx*Math.cos(a)+dz*Math.sin(a))<4.08+margin&&Math.abs(dz*Math.cos(a)-dx*Math.sin(a))<.51+margin;
-}
+const tripletSite={x:-9.45,z:-.8,angle:.035,width:9.45,depth:1.52};
 const debris=[];
 function burstCrate(crate,speed){
  crate.broken=true;crate.respawnIn=8;

@@ -1,6 +1,6 @@
 function buildCoastalExpansion(T, scene, tools){
-  const {box,cyl,lump,pole,palm,bench,fence,windowFrame,lettering,shadow,mesh,geometry,solidProps,nearRoad,roadsidePosition}=tools;
-  const [beach,drift,grove,mill]=landmarks;
+  const {box,cyl,lump,pole,palm,bench,fence,windowFrame,lettering,shadow,mesh,geometry,solidProps,nearRoad,roadsidePosition,mapTrees}=tools;
+  const [beach,drift,grove,mill,lookout,chicane]=landmarks;
   const cream='#fff3d8', rose='#ed8da0', roof='#b74453', timber='#945c47', teal='#387c76';
 
   function gable(x,y,z,w,d,h,color){
@@ -82,6 +82,34 @@ function buildCoastalExpansion(T, scene, tools){
   }
 
   {
+    const {x,z}=lookout;
+    box(x,.042,z,11.7,.065,5.4,'#726875').rotation.y=-.22;
+    for(let i=0;i<21;i++)for(let row=0;row<2;row++){
+      box(x-4.97+i*.48,.088,z+1.13+row*.34,.48,.009,.34,(i+row)%2?'#fff3d8':'#5b4555');
+    }
+    for(const dx of [-3.5,3.7])bench(x+dx,z+2.25);
+    for(const dx of [2.2,4,5.8]){
+      cyl(x+dx,.81,z+2.37,.046,.055,1.58,'#723745',8);
+      const pennant=new T.Shape();pennant.moveTo(0,0);pennant.lineTo(.75,-.22);pennant.lineTo(0,-.46);pennant.closePath();
+      mesh(new T.ShapeGeometry(pennant),new T.MeshStandardMaterial({color:dx===4?'#ffe995':'#e9493a',side:T.DoubleSide}),x+dx,1.61,z+2.37);
+    }
+    fence(x+1,z+3.14,5.3);
+    for(const [dx,dz] of [[5.4,2.5],[-4.8,2.8]])shadow(x+dx,z+dz,2.8,1.8,.089);
+  }
+
+  {
+    const {x,z}=chicane;
+    box(x+1.5,.038,z+.3,7.7,.062,6.2,'#726875').rotation.y=.23;
+    for(let i=0;i<5;i++){
+      const px=x-1.5+i*1.34,pz=z+2.38-i*.27;
+      box(px,.32,pz,1.29,.51,.61,i%2?'#fff3d8':'#d64c43').rotation.y=.19;
+    }
+    for(const dx of [-1.42,1.42])cyl(x+dx,.69,z+3.21,.075,.085,1.3,timber,8);
+    box(x,1.37,z+3.21,3.35,.56,.14,'#291f2d');
+    lettering(x,1.37,z+3.31,3.20,.52,'‹ ‹ ‹   CUA CHỮ S',null,'#ffe16b',.67);
+  }
+
+  {
     const {x,z}=mill;
     shadow(x,z,7,6.2);
     cyl(x,.21,z,1.98,2.20,.38,'#dbbd97',12);
@@ -107,7 +135,11 @@ function buildCoastalExpansion(T, scene, tools){
   // Low-resolution crowns share geometry and materials across the new groves.
   const crown=geometry('grove foliage',()=>new T.IcosahedronGeometry(1,1));
   function groveTree(x,z,size,tint){
-    if(!insideShore(x,z,2)||nearRoad(x,z,1.15*size))return;
+    if(!insideShore(x,z,2)||nearRoad(x,z,1.7*size)||Math.hypot((x-36)/12,(z-69)/10)<1||
+       buildingBounds.some(([a,b,rx,rz])=>Math.abs(x-a)<rx+2&&Math.abs(z-b)<rz+2)||
+       solidProps.some(([a,b,r])=>(x-a)**2+(z-b)**2<(r+1.45*size)**2)||
+       interactionAreas.some(area=>distanceToArea(x,z,area)<2))return;
+    mapTrees.push({x,z,size,tint});
     const trunk=cyl(x,1.04*size,z,.12*size,.21*size,2.08*size,'#987155',6);
     trunk.rotation.z=.10;
     for(const [dx,y,dz,a,b,c] of [[-.5,2.08,.09,1,1.16,.99],[.48,2.34,.11,.99,1.24,1.05],[0,3,-.12,.81,1.13,.82]]){
@@ -117,11 +149,16 @@ function buildCoastalExpansion(T, scene, tools){
     solidProps.push([x,z,size*.24]);
   }
   for(const [cx,cz,n,spread,tints] of [
-    [grove.x,grove.z,18,9,['#e3a183','#df9295','#edaeae','#78aa6e']],
-    [-27,82,21,9,['#5f9b66','#47936e','#83b272']],
-    [23,92,18,8,['#739c61','#4d956a','#afbd76']],
-    [17,61,17,8,['#639d68','#4a8a66','#84af69']],
-    [39,37,13,7,['#609869','#479973','#7aab71']]
+    [grove.x,grove.z,22,9,['#f28ca7','#df5883','#f9a7bf','#86b54d']],
+    [-27,82,25,10,['#97b739','#47936e','#82ac4b','#f47c36']],
+    [23,92,22,9,['#85a647','#4d956a','#afbd47','#e3749c']],
+    [17,61,20,8,['#7aaa46','#ed833a','#84af69']],
+    [39,37,18,9,['#609869','#479973','#a9bb43']],
+    [-18,54,22,9,['#b0bf4c','#55965d','#f47837','#72a545']],
+    [-7,31,18,7,['#71a94f','#e87498','#a5bf40']],
+    [12,30,14,6,['#75a947','#ef7831','#91b83b']],
+    [40,53,12,6,['#42996a','#91b53b','#ec739a']],
+    [-16,94,10,5,['#a6bc41','#ed7f3e','#6d9d47']]
   ]){
     for(let i=0;i<n;i++){
       const angle=i*2.39996,r=3+Math.sqrt(i/n)*spread;
@@ -129,7 +166,7 @@ function buildCoastalExpansion(T, scene, tools){
       groveTree(x,z,.71+rand(x+z)*.53,tints[i%tints.length]);
     }
   }
-  for(const [px,pz,s] of [[-37,80,1.7],[-36,96,2.8],[10,115,3.6],[43,94,2.8],[55,76,2.2],[57,39,2.4],[31,57,1.7],[-21,58,2.1]]){
+  for(const [px,pz,s] of [[-37,80,1.7],[55,76,2.2],[57,39,2.4],[31,57,1.7],[-21,58,2.1]]){
     const position=roadsidePosition(px,pz,s*1.60);
     if(!position)continue;
     const [x,z]=position;

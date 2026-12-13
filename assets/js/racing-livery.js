@@ -1,3 +1,11 @@
+function racingNumberGradient(g,top,bottom,compact=false){
+  const color=g.createLinearGradient(0,top,0,bottom);
+  color.addColorStop(0,'#ffef12');color.addColorStop(.27,'#ffc613');
+  color.addColorStop(.56,compact?'#ffab10':'#ff6c06');
+  color.addColorStop(.81,compact?'#ff8f15':'#eb2819');color.addColorStop(1,compact?'#f36d13':'#c51310');
+  return color;
+}
+
 // The wrap uses model-space projections so the artwork follows the curved body panels.
 function createRacingLivery(T,texture){
   const rustLetters=[
@@ -109,11 +117,7 @@ function createRacingLivery(T,texture){
     }
     g.strokeStyle='#281719';g.lineWidth=compact?6:10;g.stroke(raceDigits);
     g.strokeStyle='#fff9e9';g.lineWidth=compact?3:6.1;g.stroke(raceDigits);
-    const color=g.createLinearGradient(0,0,0,110);
-    color.addColorStop(0,'#ffef12');color.addColorStop(.27,'#ffc613');
-    color.addColorStop(.56,compact?'#ffab10':'#ff6c06');
-    color.addColorStop(.81,compact?'#ff8f15':'#eb2819');color.addColorStop(1,compact?'#f36d13':'#c51310');
-    g.fillStyle=color;g.fill(raceDigits,'evenodd');g.restore();
+    g.fillStyle=racingNumberGradient(g,0,110,compact);g.fill(raceDigits,'evenodd');g.restore();
   }
 
   function sidePrint(mirrored){
