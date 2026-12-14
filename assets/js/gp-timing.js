@@ -78,7 +78,7 @@ window.gpTiming=(()=>{
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),6000);
     try{
-      const response=await fetch('leaderboard/gp.php',{
+      const response=await fetch('assets/leaderboard/gp.php',{
         cache:'no-store',signal:controller.signal,
         ...(entry?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(entry)}:{})
       });

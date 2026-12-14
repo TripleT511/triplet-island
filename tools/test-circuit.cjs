@@ -1,4 +1,4 @@
-// Run with node scripts/test-circuit.cjs. No browser or packages needed.
+// Run with node tools/test-circuit.cjs. No browser or packages needed.
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');

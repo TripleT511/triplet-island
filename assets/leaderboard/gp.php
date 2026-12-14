@@ -46,7 +46,8 @@ try {
         clearstatcache();
     }
     // Preserve scores from an existing deployment until the first new top-ten write.
-    $legacy = dirname(__DIR__) . '/gp-data/yas5281.json';
+    $legacy = dirname(__DIR__, 2) . '/leaderboard/data/yas5281.json';
+    if (!is_file($legacy)) $legacy = dirname(__DIR__, 2) . '/gp-data/yas5281.json';
     $source = is_file($file) ? $file : (is_file($legacy) ? $legacy : __DIR__ . '/seed.json');
     $rows = json_decode(file_get_contents($source), true, 32, JSON_THROW_ON_ERROR);
     if (!is_array($rows)) failRequest(503);

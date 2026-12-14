@@ -1,4 +1,4 @@
-// Run with node scripts/test-gp.cjs. Uses an isolated PHP document root.
+// Run with node tools/test-gp.cjs. Uses an isolated PHP document root.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawn}=require('node:child_process');
 const {once}=require('node:events');
@@ -57,14 +57,14 @@ async function checkChrome(host){
   }
 }
 async function test(){
-  fs.mkdirSync(path.join(dir,'leaderboard'));
-  for(const file of ['leaderboard/gp.php','leaderboard/seed.json'])fs.copyFileSync(path.join(root,file),path.join(dir,file));
+  fs.mkdirSync(path.join(dir,'assets','leaderboard'),{recursive:true});
+  for(const file of ['assets/leaderboard/gp.php','assets/leaderboard/seed.json'])fs.copyFileSync(path.join(root,file),path.join(dir,file));
   const socket=require('node:net').createServer().listen(0,'127.0.0.1');
   await once(socket,'listening');
   const host='127.0.0.1:'+socket.address().port;
   socket.close();
   const server=spawn('php',['-S',host,'-t',dir],{windowsHide:true,stdio:'ignore'});
-  const request=(url='leaderboard/gp.php',init)=>fetch('http://'+host+'/'+url,init);
+  const request=(url='assets/leaderboard/gp.php',init)=>fetch('http://'+host+'/'+url,init);
   const post=(name,ms)=>request(undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,ms})});
   try{
     await once(server,'spawn');
@@ -77,6 +77,11 @@ async function test(){
     const legacy=[{name:'Legacy',ms:185000}];
     fs.writeFileSync(path.join(dir,'gp-data','yas5281.json'),JSON.stringify(legacy));
     assert.deepEqual((await (await request()).json()).rows,legacy);
+    const previous=path.join(dir,'leaderboard','data');
+    fs.mkdirSync(previous,{recursive:true});
+    const previousRows=[{name:'Previous',ms:180000}];
+    fs.writeFileSync(path.join(previous,'yas5281.json'),JSON.stringify(previousRows));
+    assert.deepEqual((await (await request()).json()).rows,previousRows);
     function session(){
       let time=0,ready;
       const nodes={},$=id=>nodes[id]??={hidden:id==='gpLabel',style:{},append(){},focus(){},setAttribute(){},replaceChildren(){}};
@@ -100,8 +105,8 @@ async function test(){
     };
     const a=session();await a.ready();
     assert.match(await submit(a),/Đã lưu/);
-    const migrated=JSON.parse(fs.readFileSync(path.join(dir,'leaderboard','data','yas5281.json'),'utf8'));
-    assert.deepEqual(migrated[1],legacy[0]);
+    const migrated=JSON.parse(fs.readFileSync(path.join(dir,'assets','leaderboard','data','yas5281.json'),'utf8'));
+    assert.deepEqual(migrated[1],previousRows[0]);
     const b=session();await b.ready();
     assert.equal(b.$('gpMode').textContent,'');
     assert.match(await submit(b),/đã có/);
