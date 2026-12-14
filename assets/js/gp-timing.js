@@ -1,7 +1,7 @@
 window.gpTiming=(()=>{
   let rows=[],lap=null,revision=0,online=false;
   const fileMode=window.location?.protocol==='file:';
-  const localLabel=fileMode?'CHỈ MÁY NÀY · MỞ PLAY-LOCAL.CMD ĐỂ DÙNG BXH CHUNG':'CHỈ TRÊN MÁY NÀY';
+  const localLabel=fileMode?'CHỈ MÁY NÀY · CẦN MÁY CHỦ PHP ĐỂ DÙNG BXH CHUNG':'CHỈ TRÊN MÁY NÀY';
   // Resolve the limit only after the scene has loaded. Allow shorter inside lines.
   const validTime=ms=>Number.isSafeInteger(ms)&&ms>=gpLength*1000*.91/trackTopSpeed;
   const normalize=name=>name.normalize('NFC').trim().replace(/ +/g,' ');
@@ -78,7 +78,7 @@ window.gpTiming=(()=>{
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),6000);
     try{
-      const response=await fetch('gp.php',{
+      const response=await fetch('leaderboard/gp.php',{
         cache:'no-store',signal:controller.signal,
         ...(entry?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(entry)}:{})
       });
@@ -146,7 +146,7 @@ window.gpTiming=(()=>{
     const title=$('panelTitle'),msg=$('gpMessage'),form=$('gpForm'),input=$('gpName');
     const submit=$('gpSubmit'),label=$('gpLabel'),next=$('gpContinue');
     title.textContent=time(ms);
-    if(fileMode)msg.textContent='Mở file trực tiếp chỉ lưu ở trình duyệt này. Muốn dùng BXH chung, hãy chạy Play-Local.cmd. Bạn có muốn lưu riêng vòng này?';
+    if(fileMode)msg.textContent='Mở file trực tiếp chỉ lưu ở trình duyệt này. Muốn dùng BXH chung, hãy mở web qua máy chủ PHP. Bạn có muốn lưu riêng vòng này?';
     next.onclick=()=>panel.close();
     openPanel();
     panel.addEventListener('close',()=>{

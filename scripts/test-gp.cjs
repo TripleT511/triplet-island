@@ -57,21 +57,26 @@ async function checkChrome(host){
   }
 }
 async function test(){
-  fs.mkdirSync(path.join(dir,'assets'));
-  for(const file of ['gp.php','assets/gp-top10.json'])fs.copyFileSync(path.join(root,file),path.join(dir,file));
+  fs.mkdirSync(path.join(dir,'leaderboard'));
+  for(const file of ['leaderboard/gp.php','leaderboard/seed.json'])fs.copyFileSync(path.join(root,file),path.join(dir,file));
   const socket=require('node:net').createServer().listen(0,'127.0.0.1');
   await once(socket,'listening');
   const host='127.0.0.1:'+socket.address().port;
   socket.close();
   const server=spawn('php',['-S',host,'-t',dir],{windowsHide:true,stdio:'ignore'});
-  const request=(_,init)=>fetch('http://'+host+'/gp.php',init);
-  const post=(name,ms)=>request('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,ms})});
+  const request=(url='leaderboard/gp.php',init)=>fetch('http://'+host+'/'+url,init);
+  const post=(name,ms)=>request(undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,ms})});
   try{
     await once(server,'spawn');
     for(let i=0;i<50;i++){
       try{if((await request()).ok)break}catch{}
       await wait(50);
     }
+    assert.deepEqual((await (await request()).json()).rows,[]);
+    fs.mkdirSync(path.join(dir,'gp-data'));
+    const legacy=[{name:'Legacy',ms:185000}];
+    fs.writeFileSync(path.join(dir,'gp-data','yas5281.json'),JSON.stringify(legacy));
+    assert.deepEqual((await (await request()).json()).rows,legacy);
     function session(){
       let time=0,ready;
       const nodes={},$=id=>nodes[id]??={hidden:id==='gpLabel',style:{},append(){},focus(){},setAttribute(){},replaceChildren(){}};
@@ -95,6 +100,8 @@ async function test(){
     };
     const a=session();await a.ready();
     assert.match(await submit(a),/Đã lưu/);
+    const migrated=JSON.parse(fs.readFileSync(path.join(dir,'leaderboard','data','yas5281.json'),'utf8'));
+    assert.deepEqual(migrated[1],legacy[0]);
     const b=session();await b.ready();
     assert.equal(b.$('gpMode').textContent,'');
     assert.match(await submit(b),/đã có/);

@@ -36,7 +36,7 @@ try {
         if (!preg_match('/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]{0,11}$/uD', $name)) failRequest(422);
     }
 
-    $dir = __DIR__ . '/gp-data';
+    $dir = __DIR__ . '/data';
     $file = $dir . '/yas5281.json';
     if ($method === 'POST') {
         if (!is_dir($dir) && !mkdir($dir, 0755) && !is_dir($dir)) failRequest(503);
@@ -45,7 +45,10 @@ try {
         if (!$lock || !flock($lock, LOCK_EX)) failRequest(503);
         clearstatcache();
     }
-    $rows = json_decode(file_get_contents(is_file($file) ? $file : __DIR__ . '/assets/gp-top10.json'), true, 32, JSON_THROW_ON_ERROR);
+    // Preserve scores from an existing deployment until the first new top-ten write.
+    $legacy = dirname(__DIR__) . '/gp-data/yas5281.json';
+    $source = is_file($file) ? $file : (is_file($legacy) ? $legacy : __DIR__ . '/seed.json');
+    $rows = json_decode(file_get_contents($source), true, 32, JSON_THROW_ON_ERROR);
     if (!is_array($rows)) failRequest(503);
     if ($method === 'POST') {
         $best = [];

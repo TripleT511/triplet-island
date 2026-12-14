@@ -23,15 +23,15 @@ Trong lúc đua, nhấn **L** hoặc bấm **Racing Line** để bật hoặc t�
 
 ## Chơi trên máy tính
 
-Nhấp đúp `Play-Local.cmd` trên Windows có PHP 8 và mbstring. Dùng [http://127.0.0.1:8060/](http://127.0.0.1:8060/) trong các trình duyệt trên cùng máy. Giữ cửa sổ PHP mở khi chơi. Nếu máy chủ đã chạy, tệp lệnh chỉ mở lại trang.
+Từ thư mục gốc dự án, chạy `php -S 127.0.0.1:8060` với PHP 8 và mbstring. Giữ cửa sổ PHP mở khi chơi và truy cập [http://127.0.0.1:8060/](http://127.0.0.1:8060/) trong các trình duyệt trên cùng máy.
 
 Mở trực tiếp `index.html` bằng `file://` chỉ lưu riêng trong từng trình duyệt. Thành tích cũ ở chế độ này không tự chuyển sang BXH chung.
 
 ## Triển khai BXH
 
-Đưa `gp.php` lên cùng thư mục với `index.html`, dùng PHP 8 với mbstring, khuyến nghị bật intl. Tạo thư mục `gp-data` cho PHP ghi hoặc cho phép PHP tự tạo thư mục này. Giữ lại `gp-data/yas5281.json` qua các lần triển khai. Máy chủ tĩnh chỉ hỗ trợ chơi cục bộ.
+Triển khai `index.html`, `assets/` và `leaderboard/` cùng nhau. Dùng PHP 8 với mbstring, khuyến nghị bật intl. Cho PHP quyền ghi vào `leaderboard/data/` hoặc quyền tạo thư mục này. Giữ lại `leaderboard/data/yas5281.json` qua các lần triển khai. Khi nâng cấp, giữ `gp-data/yas5281.json` để API đọc điểm cũ cho tới khi lưu thành công BXH mới. Máy chủ tĩnh chỉ hỗ trợ chơi cục bộ.
 
-Mở `gp.php` trên cùng domain để kiểm tra phản hồi JSON có trường `rows`. Sau khi lưu một vòng hợp lệ, mở trang bằng trình duyệt khác hoặc vào lại trường đua để tải BXH. Mỗi tên giữ vòng nhanh nhất. API kiểm tra tên và thời gian tối thiểu, chưa xác thực danh tính hay kiểm chứng lượt chạy trên máy chủ.
+Mở `leaderboard/gp.php` trên cùng domain để kiểm tra phản hồi JSON có trường `rows`. Sau khi lưu một vòng hợp lệ, mở trang bằng trình duyệt khác hoặc vào lại trường đua để tải BXH. Mỗi tên giữ vòng nhanh nhất. API kiểm tra tên và thời gian tối thiểu, chưa xác thực danh tính hay kiểm chứng lượt chạy trên máy chủ.
 
 Chạy `node scripts/test-gp.cjs` để kiểm tra API trên dữ liệu tạm và `node scripts/test-circuit.cjs` để kiểm tra đường đua và bản đồ.
 
