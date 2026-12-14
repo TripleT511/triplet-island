@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="vi">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#08132e"><meta name="description" content="Lái chiếc Porsche 911 GT3 quanh hòn đảo nhỏ của Tran Thanh Tam để khám phá hồ sơ, dự án và kết nối."><link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg?v=373359989f4b"><link id="gt3Preload" rel="preload" as="script" href="assets/models/gt3.js?v=15b30ecb8863"><title>Tran Thanh Tam · Portfolio 3D</title><link rel="stylesheet" href="assets/fonts/fonts.css?v=832cdbcaf1f7"><link rel="stylesheet" href="assets/css/style.css?v=652c8f8fdcd1"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#08132e"><meta name="description" content="Lái chiếc Porsche 911 GT3 quanh hòn đảo nhỏ của Tran Thanh Tam để khám phá hồ sơ, dự án và kết nối."><link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg?v=373359989f4b"><link id="gt3Preload" rel="preload" as="script" href="assets/models/gt3.js?v=15b30ecb8863"><title>Tran Thanh Tam · Portfolio 3D</title><link rel="stylesheet" href="assets/fonts/fonts.css?v=832cdbcaf1f7"><link rel="stylesheet" href="assets/css/style.css?v=36f8127e1644"></head>
 <body class="starting">
 <script src="assets/js/engine-audio.js?v=bee194e1a3a1"></script>
 <section id="launch" class="launch" aria-label="Chuẩn bị xe">
@@ -30,7 +30,10 @@
     <button type="button" data-weather="rain" aria-pressed="false"><span class="weatherGlyph" data-icon="rain" aria-hidden="true"><i></i></span> Mưa</button>
   </div>
 </details>
-<button type="button" id="inspectCar" class="toolIcon" aria-label="Xem xe" title="Xem xe" aria-controls="garage" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.75"/></svg></button>
+<div class="driveTools" role="group" aria-label="Hỗ trợ lái">
+<button id="autoGas" type="button" aria-pressed="false" aria-keyshortcuts="G" title="Ga tự động (G)"><i></i>Ga tự động</button>
+<button type="button" id="driveCamera" class="toolIcon" aria-label="Góc nhìn ghế lái" aria-pressed="false" aria-keyshortcuts="C" title="Ngồi vào ghế lái (C)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="15" rx="3"/><path d="M7 6l2-3h6l2 3"/><circle cx="12" cy="13.5" r="4.5"/></svg></button>
+</div>
 <button type="button" id="menu" class="toolIcon" aria-label="Bản đồ" title="Bản đồ" aria-haspopup="dialog" aria-controls="panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 3v15l6 3 6-3 6 2v-8M9 5v16m6-7v4"/><path d="M21 6.6c0 2-3 4.4-3 4.4s-3-2.4-3-4.4a3 3 0 1 1 6 0ZM18 6.7h.01"/></svg></button>
 <details class="settingsControl" id="settings">
   <summary class="toolIcon" aria-label="Cài đặt" title="Cài đặt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h6m4 0h6M4 12h11m4 0h1M4 18h2m4 0h10"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></summary>
@@ -39,6 +42,7 @@
     <select id="graphics"><option value="auto">Tự động</option><option value="high">Sắc nét</option><option value="eco">Tiết kiệm</option></select>
     <span id="audioLabel">Âm thanh</span>
     <button type="button" id="audio" role="switch" aria-checked="true" aria-labelledby="audioLabel"><span id="audioState">Bật</span></button>
+    <button type="button" id="inspectCar" class="garageLink" aria-label="Xem xe" title="Xem xe" aria-controls="garage" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.75"/></svg> Xem xe</button>
     <button type="button" id="respawn">Về vạch xuất phát</button>
   </div>
 </details></div></header>
@@ -99,6 +103,7 @@
 </main>
 <dialog id="panel" aria-labelledby="panelTitle"><button id="close" aria-label="Đóng">×</button><div id="content"></div></dialog>
 
-<script defer src="assets/js/gp-timing.js?v=b4c907073e90"></script>
+<script defer src="assets/js/gp-timing.js?v=e245e96830a5"></script>
 <script defer src="assets/js/road-navigation.js?v=e6736c4aeae5"></script>
-<script async id="threeRuntime" src="assets/vendor/three/three.min.js?v=bf525fb5a662" onerror="this.dataset.failed=1"></script><script defer src="assets/js/scene.js?v=27dfc82cc6aa"></script><script defer src="assets/js/circuit.js?v=701857d01451"></script><script defer src="assets/js/playground.js?v=17be8de8cb28"></script><script defer src="assets/models/triplet.js?v=e6e2af38bf42"></script><script defer src="assets/js/racing-livery.js?v=e5fbd04768cd"></script><script defer src="assets/js/gt3-trim.js?v=03bbe00a3718"></script><script defer src="assets/js/weather.js?v=4f728a335a56"></script><script defer src="assets/js/coastal-expansion.js?v=4b0330955f7a"></script><script defer src="assets/js/coastal-grass.js?v=a5d53cfd8288"></script><script defer src="assets/js/mobile-drive.js?v=610e3802182a"></script><script defer src="assets/js/island-interactions.js?v=80116fd5d0b9"></script><script defer src="assets/js/island-letters.js?v=81eb9eec639f"></script><script defer src="assets/js/island.js?v=6a0314865453"></script><script defer src="assets/js/atlas.js?v=eca1a8174b72"></script><script defer src="assets/js/app.js?v=c8c2c446c09b"></script></body></html>
+<script defer src="assets/js/cockpit.js?v=4e7102db8225"></script>
+<script async id="threeRuntime" src="assets/vendor/three/three.min.js?v=bf525fb5a662" onerror="this.dataset.failed=1"></script><script defer src="assets/js/scene.js?v=cea5f612f360"></script><script defer src="assets/js/circuit.js?v=701857d01451"></script><script defer src="assets/js/playground.js?v=17be8de8cb28"></script><script defer src="assets/models/triplet.js?v=e6e2af38bf42"></script><script defer src="assets/js/racing-livery.js?v=e5fbd04768cd"></script><script defer src="assets/js/gt3-trim.js?v=4c7982720aa5"></script><script defer src="assets/js/weather.js?v=4f728a335a56"></script><script defer src="assets/js/coastal-expansion.js?v=4b0330955f7a"></script><script defer src="assets/js/coastal-grass.js?v=a5d53cfd8288"></script><script defer src="assets/js/mobile-drive.js?v=05de129dc03f"></script><script defer src="assets/js/island-interactions.js?v=80116fd5d0b9"></script><script defer src="assets/js/island-letters.js?v=81eb9eec639f"></script><script defer src="assets/js/island.js?v=2db881b1d35c"></script><script defer src="assets/js/atlas.js?v=eca1a8174b72"></script><script defer src="assets/js/app.js?v=f1a40a0d3120"></script></body></html>

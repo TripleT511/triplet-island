@@ -112,7 +112,7 @@ window.gpTiming=(()=>{
   document.addEventListener('DOMContentLoaded',refresh,{once:true});
   function load(){
     lap=null;
-    $('gpBoard').open=true;
+    $('gpBoard').open=!window.matchMedia?.('(max-width: 900px), (max-height: 680px)').matches;
     refresh();
   }
   function start(){

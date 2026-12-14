@@ -12,6 +12,10 @@ Từ vạch xuất phát bên dòng chữ TRIPLET, con đường dẫn qua sân 
 
 Đường đua dài **5,281 km** theo [tọa độ Yas Marina](https://github.com/bacinger/f1-circuits/blob/master/circuits/ae-2009.geojson) của Tomislav Bacinger ([MIT](assets/yas-LICENSE.txt)). Ba chặng dài 1.203 m, 2.349 m và 1.729 m theo [sơ đồ FIA](https://www.fia.com/system/files/decision-document/2026_yas_marina_event_-_circuit_map_-_f2_-_yas_marina_2026.pdf). Cầu vượt, cao độ và cảnh quan được mô phỏng để nối đường đua với đảo. Bản đồ hướng Bắc có thể kéo, cuộn hoặc chụm hai ngón để thu phóng.
 
+Nhấn **C** hoặc nút camera để đổi giữa góc nhìn sau xe và ghế lái. Camera ghế trái dùng nội thất 3D của mẫu 911 GT3 (992). Vô lăng xoay theo bánh trước. Gương giữa và gương bên dùng chung một camera phía sau, với tần số mục tiêu khi chạy là 30 Hz ở chế độ Tự động, 60 Hz ở Sắc nét và 20 Hz ở Tiết kiệm hoặc khi Tự động giảm hiệu ứng. Trình duyệt ghi nhớ góc nhìn. Vào **Cài đặt → Xem xe** để ngắm xe từ bên ngoài.
+
+**Ga tự động** chỉ có trong trường đua. Nhấn **G** hoặc bấm nút Ga tự động để bật hoặc tắt. Giữ **↓** hoặc **S** để phanh, thả ra để tăng tốc. Trên điện thoại, giữ nút **Phanh**. Tắt ga tự động trước khi lùi. Rời sân sẽ tắt ga tự động.
+
 Trong lúc đua, nhấn **L** hoặc bấm **Racing Line** để bật hoặc tắt dải vạch gợi ý trên mặt đường. Vạch xanh gợi ý tăng ga, vàng nhả ga và đỏ phanh. Màu thay đổi theo tốc độ xe và độ cong của đường. Trình duyệt ghi nhớ lựa chọn này.
 
 ## Công nghệ

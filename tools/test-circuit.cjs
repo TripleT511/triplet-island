@@ -344,3 +344,41 @@ for(const m of [240,253,265,275]){
   assert(Math.hypot(state.x-x,state.z-z)>24,'Pinned against turn 1 wall at '+m);
 }
 console.log('Barrier clearance, turn 1 and left-right chicane steering passed.');
+
+{
+  const pedals=context.drivePedals;
+  Object.assign(state,{velocity:0,steer:0,gear:1,shift:0,rpm:1080,load:0});
+  function hold(p,n){
+    for(let i=0;i<n;i++)context.updatePowertrain(1/120,p.gas,p.reverse,p.brake);
+  }
+  const auto=pedals(true,false,false,0,false);
+  hold(auto,120);
+  assert(state.velocity>10);
+  hold(pedals(true,true,true,1,false),240);
+  assert.equal(state.velocity,0,'Auto throttle must never reverse under braking');
+  hold(pedals(true,false,false,0,true),60);
+  assert(state.velocity>0,'Released touch must resume auto throttle');
+  hold(pedals(true,false,true,0,false),180);
+  assert.equal(state.velocity,0);
+  hold(pedals(false,false,true,0,false),60);
+  assert(state.velocity<0,'Manual reverse remains available');
+  console.log('Auto throttle, brake priority, touch release and manual reverse passed.');
+}
+
+for(const [onTrack,kmh,min,max] of [[false,45,4,6],[true,100,1.8,2.3],[true,200,.8,1.15]]){
+  state.velocity=kmh/3.6;
+  for(const direction of [-1,1]){
+    state.steer=0;
+    let angle=0;
+    for(let i=0;i<120;i++){
+      context.updateSteering(1/120,i<10?direction:0,onTrack);
+      angle+=context.steeringRate(state.velocity,state.steer,onTrack)/120;
+    }
+    const degrees=angle*direction*180/Math.PI;
+    assert(degrees>min&&degrees<max,'Unexpected response to an 83 ms tap at '+kmh);
+    assert(Math.abs(state.steer)<.001);
+    for(let i=0;i<60;i++)context.updateSteering(1/120,direction,onTrack);
+    assert(state.steer*direction>.95,'Held input should still reach full lock');
+  }
+}
+console.log('Short steering taps and sustained lock passed.');

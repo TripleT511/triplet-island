@@ -42,6 +42,14 @@ function createMobileDrive(canvas,{T,scene,camera,canDrive,onDrive,onRelease}){
     const point=contacts.values().next().value;
     const rect=canvas.getBoundingClientRect();
     pointer.set(2*(point.x-rect.left)/rect.width-1,1-2*(point.y-rect.top)/rect.height);
+    // In the driver's seat the rear axle is behind the camera.
+    if(cockpitEnabled||autoGas){
+      guide.visible=false;
+      const y=(1-pointer.y)*.5;
+      const steer=Math.sign(pointer.x)*T.MathUtils.smoothstep(Math.abs(pointer.x),.08,.78);
+      if(autoGas)return {steer,throttle:0,braking:false};
+      return {steer,throttle:y<.68?1:y>.82?-1:0,braking:y>=.68&&y<=.82};
+    }
     ray.setFromCamera(pointer,camera);
     // A touch above the horizon still means full throttle.
     const grade=Math.tan(race?.pitch??0);
@@ -71,7 +79,7 @@ function createMobileDrive(canvas,{T,scene,camera,canDrive,onDrive,onRelease}){
   function stop(){
     clearTimeout(hold);
     if(active||pinching)ignoreClickUntil=performance.now()+400;
-    if(active)braking=true;
+    if(active)braking=!autoGas;
     active=guide.visible=false;
   }
   function reset(){

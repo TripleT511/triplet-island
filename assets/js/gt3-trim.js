@@ -328,7 +328,7 @@ function buildIslandGT3(model,environment){
     part(backing,exhaustBore,x,.226,endZ+.111).rotation.y=Math.PI;
   }
   const rig=mountGT3Wheels(T,model,calipers,brakeParts,wheelMotion,modelScale,wheelOutset,wheelLift);
-  return {...rig,materials:shine,rearLights};
+  return {...rig,model,materials:shine,rearLights};
 }
 
 function mountGT3Wheels(T,model,calipers,brakeParts,wheelMotion,modelScale,wheelOutset,wheelLift){
@@ -398,15 +398,15 @@ function animateGT3(rig,dt,travel,driver,onTrack,active,reduced,impact){
   rig.speedEffect=effects?smooth(rig.speedEffect,Math.min(1,speed/(onTrack?trackTopSpeed:topSpeed)),5):0;
   const dive=.021*Math.tanh(-acceleration/16);
   body.rotation.x=effects?smooth(body.rotation.x,dive+impact,10):0;
-  body.rotation.z=-rig.turn*.048;
+  body.rotation.z=-rig.turn*.021;
   // A small slip angle lets the nose lead the direction of travel on fast bends.
-  holder.rotation.y=Math.PI-rig.turn*rig.speedEffect*.105;
+  holder.rotation.y=Math.PI-rig.turn*rig.speedEffect*.045;
   const curvature=velocity?rate/velocity:0;
   for(const {steering,pivot,radius,motion,front,side} of wheels){
     // Inside and outside wheels follow concentric arcs. Fade to full steering
     // lock at walking pace, where the game's assisted yaw is strongest.
     const lane=1+side*.76*curvature;
-    const lock=steer*.49/(1+speed*.047);
+    const lock=frontWheelAngle(steer,speed);
     steering.rotation.y=front?-lock*(1-side*steer*.10):0;
     const rolling=1+(Math.max(.65,Math.min(1.35,lane))-1)*Math.min(1,speed/6);
     const step=travel*rolling/radius;

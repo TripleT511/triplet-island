@@ -609,3 +609,85 @@ body.driving #areaAction:not([hidden])~#touchHint{visibility:hidden}
 #gpLabel:not([hidden]){display:grid;gap:6px;margin-bottom:14px}
 #gpName{background:#171827;color:white;border:1px solid #9294aa;border-radius:6px;font:16px var(--body);padding:10px;width:100%}
 #gpContinue{color:#fff;margin-top:10px}
+
+/* Driving controls share one compact surface. */
+body:not(.driving) .driveTools,.inspecting .driveTools,body:not(.racing) #autoGas,
+body.driving.cockpit .speed{display:none}
+.driveTools{display:flex;align-items:center;background:var(--race-navy);border:1px solid #ffffff47;border-radius:5px 12px;box-shadow:0 3px #100f11;overflow:hidden}
+header .driveTools button{display:flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 11px;white-space:nowrap;background:transparent;color:white;font:700 12px var(--body);border:0;border-radius:0;box-shadow:none}
+header .driveTools #driveCamera{width:40px;height:40px;padding:0}
+.racing header #driveCamera{border-left:1px solid #ffffff33}
+header .driveTools button:hover{background:#ffffff18}
+header .driveTools button[aria-pressed=true]{background:#174456;color:#88ffda}
+header .driveTools button:focus-visible{outline:2px solid #ffcd47;outline-offset:-3px}
+#autoGas i{width:7px;height:7px;border-radius:50%;background:#8694aa}
+#autoGas[aria-pressed=true] i{background:#55ffbd;box-shadow:0 0 7px #44ffbc}
+header .settingsPanel #inspectCar{display:flex;grid-column:1/-1;align-items:center;gap:8px;padding:0 9px;height:34px;border-radius:9px;box-shadow:none}
+.garageLink svg{width:18px;height:18px}
+.settingsPanel{max-height:calc(100svh - 80px);overflow:auto}
+body.cockpit.driving{--above-dash:35svh}
+@media(max-width:900px){body.driving header nav{display:none}}
+@media(max-width:540px){
+ .racing .tools{display:grid;grid-template-columns:40px 40px;gap:5px;justify-items:end}
+ .racing .driveTools{grid-column:1/-1;grid-row:2}
+ .racing #autoGas{font-size:11px;padding:0 7px;gap:4px}
+ .racing #raceHUD{width:min(208px,calc(94vw - 139px))}
+ .racing #gpRows li>span,.racing #gpRows button{grid-template-columns:19px minmax(0,1fr) 58px}
+ body.driving .tools{gap:3px}
+ body.driving header .tools #raceEntry{font-size:11px;padding:0 6px}
+}
+@media(max-width:680px) and (orientation:portrait){
+ body.cockpit.driving{--above-dash:min(35svh,48vw)}
+}
+@media(max-height:550px) and (orientation:landscape) and (max-width:740px){
+ .racing .tools{display:grid;grid-template-columns:40px 40px;justify-items:end}
+ .racing .driveTools{grid-column:1/-1;grid-row:2}
+}
+
+
+/* Leave the instrument cluster readable between the two thumb zones. */
+body.driving.cockpit #touch,body.driving.autoGas #touch{
+  left:0;right:0;transform:none;bottom:max(12px,env(safe-area-inset-bottom));
+  background:none;border:0;padding:0 2vw;pointer-events:none
+}
+body.driving.cockpit #touch button,body.driving.autoGas #touch button{
+  pointer-events:auto;box-shadow:0 2px 8px #0006;font:700 12px var(--body);color:#162340
+}
+body.driving #touch [data-k="s"]{margin-left:auto}
+body.driving.autoGas #touch [data-k="w"]{display:none}
+body.driving.autoGas #touch [data-k="s"]{
+  background:#b72132;color:#fff;border:2px solid #ff918e;border-radius:15px;
+  height:54px;width:66px;box-shadow:0 4px 0 #670f24
+}
+body.driving.autoGas #touch [data-k="s"]:active{transform:translateY(3px);background:#89182a}
+@media(any-pointer:coarse){
+  body.driving.autoGas.touch-gestures:not(.inspecting) #touch{display:flex}
+  body.driving.autoGas.touch-gestures #touch :is([data-k="a"],[data-k="d"]){display:none}
+}
+@media(max-width:500px) and (orientation:portrait){
+  body.driving.cockpit #touch{display:grid;grid-template-columns:46px 46px;justify-content:space-between;gap:7px}
+  body.driving.cockpit #touch [data-k="s"]{grid-column:2;grid-row:1}
+  body.driving.cockpit #touch [data-k="d"]{grid-column:1;grid-row:2}
+  body.driving.cockpit #touch [data-k="w"]{grid-column:2;grid-row:2}
+  body.driving.cockpit.autoGas #touch{display:flex}
+  body.driving.cockpit.autoGas #touch{bottom:min(13svh,26vw)}
+}
+@media(max-width:500px) and (orientation:portrait) and (any-pointer:coarse){
+  body.driving.cockpit.touch-gestures:not(.autoGas) #touch{display:none}
+}
+@media(max-width:365px){
+  .racing .gpActions button{padding-inline:3px;font-size:10px}
+  .racing #raceHUD .gpBrand{gap:3px}
+  .racing #raceHUD .gpBrand b{font-size:13px}
+  .racing #raceHUD #lapTime{font-size:14px}
+}
+
+@media(max-width:680px) and (orientation:portrait){
+  body.cockpit.touch-gestures.driving:not(.inspecting) #touchHint:not([hidden]){
+    bottom:auto;top:calc(16svh + 45px);left:50%;transform:translateX(-50%);
+    max-width:85vw;animation:hideCabinHint .35s 4s forwards
+  }
+  body.cockpit.driving #map{bottom:10px;right:8px;width:min(29vw,122px)}
+  body.cockpit.driving.autoGas #map{bottom:auto;top:22svh}
+}
+@keyframes hideCabinHint{to{opacity:0;visibility:hidden}}

@@ -98,7 +98,9 @@ function steeringRate(velocity,steer,onTrack){
 function updateSteering(dt,turn,onTrack){
  const speed=Math.abs(state.velocity);
  if(!onTrack){
-   const response=turn===0?13:10-Math.min(3,speed*.05);
+   // Start gently near centre, then build lock for sustained turns.
+   const response=turn===0?15:turn*state.steer<0?13:
+     6.5-Math.min(2,speed*.06)+5*Math.abs(state.steer);
    state.steer+=(turn-state.steer)*(1-Math.exp(-dt*response));
    return;
  }
@@ -110,8 +112,22 @@ function updateSteering(dt,turn,onTrack){
  }
  const centering=Math.abs(turn)<Math.abs(state.steer);
  const lockTime=.14+.19*Math.min(1,speed/trackTopSpeed);
- const change=dt*(centering?14:1/lockTime);
+ // Soften quick taps without reducing full lock or delaying a chicane reversal.
+ const ramp=.78+.58*Math.min(1,Math.abs(state.steer)*1.5);
+ const change=dt*(centering?14:ramp/lockTime);
  state.steer+=Math.max(-change,Math.min(change,turn-state.steer));
+}
+function frontWheelAngle(steer,speed){
+ return steer*.49/(1+Math.abs(speed)*.047);
+}
+function drivePedals(auto,up,down,touch,braking){
+ if(auto){
+   // The dedicated brake button and the down key share the same input.
+   const brake=down;
+   return {gas:brake?0:1,reverse:0,brake};
+ }
+ const gas=Math.max(Number(up),touch),reverse=Math.max(Number(down),-touch);
+ return {gas,reverse,brake:braking&&!gas&&!reverse};
 }
 function updatePowertrain(dt,throttle,reverse,braking=false){
  const ratios=race?trackGears:gearRatios;

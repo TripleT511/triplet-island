@@ -712,7 +712,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     onRelease(){if(enabled&&engine?.context.state!=='running')initAudio()}
   });
   const contacts=new Map();
-  let gt3=null;
+  let gt3=null,cockpit=null;
   let rearLights=null;
   surfaceTexture('grass',C.grass,.17,.17,'#c1d890');
   surfaceTexture('asphalt',C.road,.39,.48,'#e1eaf0');
@@ -767,7 +767,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     const label=inspect?'Đóng xem xe':'Xem xe';
     button.setAttribute('aria-expanded',String(inspect));button.setAttribute('aria-label',label);button.title=label;
     if(inspect){pressed.clear();state.velocity=0;orbit=garageOrbit;elevation=.29;zoom=1;zoomCar(1);document.getElementById('leaveGarage').focus()}
-    else button.focus({preventScroll:true});
+    else document.querySelector('#settings summary').focus({preventScroll:true});
     contacts.clear();canvas.style.cursor='';first=true;
   }
   function zoomCar(factor){
@@ -905,15 +905,30 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     if(state.z>15&&!circuit)circuit=createCircuit(T,scene,material(C.road),material(C.grass));
     if(circuit)circuit.root.visible=state.z>15;
     const mobile=aspect<.88;
-    if(gt3)animateGT3(gt3,dt,wheelTravel,state,!!race,driving&&!inspect,reduced.matches,
+    const seated=driving&&!inspect&&cockpitEnabled;
+    // Keep the driver's eye and chassis rigidly aligned. Only the exterior
+    // view uses decorative roll, impact shake and slip-angle animation.
+    if(gt3)animateGT3(gt3,dt,wheelTravel,state,!!race,driving&&!inspect,reduced.matches||seated,
       race?0:impactStrength*.06*Math.sin(t*.035));
     const fast=race&&driving&&!inspect&&!reduced.matches;
     highSpeed=fast?T.MathUtils.lerp(highSpeed,T.MathUtils.smoothstep(state.velocity,200/3.6,trackTopSpeed),1-Math.exp(-dt*6)):0;
+    car.position.set(state.x,.075+(race?.height??0),-state.z);car.rotation.set(race?.pitch??0,-state.angle,0,"YXZ");
+    if(seated&&!cockpit)cockpit=createCockpit(T,gt3.model,car,scene);
+    cockpit?.update(seated,state,t);
     let fov=37;
     if(inspect){
       const distance=Math.max(6.15,6.9/aspect)*zoom,heading=orbit+Math.PI-state.angle;
       target.set(state.x,.80,-state.z);
       eye.set(Math.sin(heading)*Math.cos(elevation),Math.sin(elevation),-Math.cos(heading)*Math.cos(elevation)).multiplyScalar(distance).add(target);
+    }else if(seated){
+      // The left seat and dashboard share the same model transform.
+      gt3.model.updateWorldMatrix(true,false);
+      const local=gt3.model.matrixWorld;
+      const narrow=T.MathUtils.smoothstep(1-aspect,0,.55);
+      eye.set(.305+.032*narrow,1.052-.021*narrow,-.204-.038*narrow).applyMatrix4(local);
+      target.set(.337*narrow-.07,-1.15-.54*narrow,14.8).applyMatrix4(local);
+      // The car's transform already includes road grade.
+      fov=T.MathUtils.clamp(2*Math.atan(1.015/aspect)*180/Math.PI,55,95);
     }else if(driving){
       // Ease the chase view behind the turn, keeping the horizon level.
       const portrait=T.MathUtils.clamp((1-aspect)/.5,0,1);
@@ -930,7 +945,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
       eye.set(5.4*offset,5.15*offset,8+7.7*offset);
       target.set(mobile?-1.64:-2.15,mobile?2.85:2.15,mobile?7.4:5.6);
     }
-    if(race){
+    if(race&&!seated){
       // Rotate the fixed chase rig along the local grade.
       const pitch=race.pitch,axis=pitchAxis.set(Math.cos(state.angle),0,Math.sin(state.angle));
       const base=carOrigin.set(state.x,0,-state.z);
@@ -945,10 +960,12 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     if(!race&&(inspect||driving))clearCameraSightline(camera.position,true);
     else for(const {leaves} of swayingTrees)leaves.visible=true;
     // Clip foreground geometry behind the rear bumper instead of moving the camera.
-    camera.near=race ? 3.6 : chase?Math.hypot(eye.x-state.x,eye.z+state.z)-3.25:.1;
+    camera.near=seated?.045:race ? 3.6 : chase?Math.hypot(eye.x-state.x,eye.z+state.z)-3.25:.1;
     camera.aspect=aspect;camera.fov+=(fov-camera.fov)*blend;
     if(inspect)camera.setViewOffset(width,height,mobile?0:-width*.13,mobile?height*.12:0,width,height);
     else if(camera.view?.enabled)camera.clearViewOffset();
+    camera.up.set(0,1,0);
+    if(seated)camera.up.transformDirection(gt3.model.matrixWorld);
     camera.updateProjectionMatrix();camera.lookAt(view);
     if(renderer.shadowMap.enabled&&Math.hypot(state.x-shadowX,state.z-shadowZ)>23){
       shadowX=state.x;shadowZ=state.z;
@@ -1018,7 +1035,6 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     flashMat.opacity=.12+weather.night*.24;
     scene.fog=weather.fog;
     scene.background=weather.fog.color;
-    car.position.set(state.x,.075+(race?.height??0),-state.z);car.rotation.set(race?.pitch??0,-state.angle,0,"YXZ");
     if(rearLights){
       rearLights.front.value=lamps;
       rearLights.brake.value=state.brake?1:0;
@@ -1029,6 +1045,10 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     if(!race)animateWorld(dt,t);
     touchControls.alignGuide();
     if(compileOnly)return renderer.compileAsync(scene,camera);
+    if(cockpit){
+      const mirrorHz=quality==='high'?60:lightEffects?30:20;
+      cockpit.rearView(renderer,t,seated,Math.abs(state.velocity)>.1,mirrorHz);
+    }
     renderer.render(scene,camera);
   }
   const sunOffset=new T.Vector3(-22,36,20);
