@@ -1,8 +1,10 @@
 const idleRPM=1080, redlineRPM=8950;
 const state={x:0,z:-8,angle:0,velocity:0,steer:0,rpm:idleRPM,gear:1,shift:0,load:0,throttle:0,brake:false};
+// Keep the back straight high enough above the island approach for the chase camera.
+const gpGate=260,gpGrid=gpGate+240;
 const islandOutline=[
  [-20,-12],[-12,-12.6],[-5,-14],[3,-14],[7,-11],[12,-10],[20,-9],[31,-7],[42,-4],[50,2],
- [58,11],[63,23],[62,38],[57,49],[60,65],[57,84],[56,96],[44,101],[23,110],[10,115],[7,132],[6,151],[-6,151],
+ [58,11],[63,23],[62,38],[57,49],[60,65],[57,84],[56,96],[44,101],[23,110],[10,115],[7,132],[6,gpGate+5],[-6,gpGate+5],
  [-7,132],[-11,115],[-24,108],[-42,100],[-49,87],[-50,72],[-46,58],[-39,46],
  [-29,35],[-24,23],[-24,15],[-27,9],[-32,4],[-33,-3],[-29,-9]
 ];
@@ -23,17 +25,16 @@ const outerRoad=[
  [-38,63],[-31,53],[-23,45],[-15,36]
 ];
 const ridgeRoad=[[5,49],[6,60],[2,70],[-6,81],[-8,91],[-4,99],[0,106]];
-// The physical arch stays upstream of the merge and the last racing corner.
-const gpGate=146;
-const gpArch=116,gpRailEnds=[121,139];
+// Shared island road and the merge onto the start straight after turn 16.
+const gpRailEnds=[gpGrid-316,gpGrid-316];
 function returningToIsland(x,z,nextX,nextZ){
  const dz=nextZ-z;
  return z>=gpGate&&nextZ<gpGate&&Math.abs(nextX)<4.7&&-dz>Math.abs(nextX-x);
 }
 const headlandLink=[[0,106],[0,117],[0,134],[0,gpGate+3]];
-const gpEntrance={title:'Lối vào Triplet GP',detail:'Đường đua phía Bắc',
- description:'Đi thẳng qua cổng để nhập đường đua. Đồng hồ chạy khi xe qua vạch ca rô.',
- x:0,z:124,pad:[0,gpGate],arrival:[0,106,0],color:'#ff574b'};
+const gpEntrance={title:'Triplet GP',detail:'Đường đua phía Bắc',
+ description:'Đi thẳng theo đường ven biển để nhập đường đua. Đồng hồ chạy khi xe qua vạch ca rô.',
+ x:0,z:gpGate,pad:[0,gpGate],arrival:[0,106,0],color:'#ff574b'};
 // Approach the west coast around the outside of the TRIPLET lawn.
 const tripletRoad=[[.25,-5.7],[-4,-5.9],[-9,-6.5],[-14,-6.35],[-17.8,-4.3],[-19,-.1],westJunction];
 const roadWidths=[4.22,3.22,3.22,5.22,4.27,6.35,4.6,4.7,8.8,6.4];
@@ -71,7 +72,7 @@ const buildingBounds=[
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 
 function insideShore(x,z,margin=0){
- if(z>gpGate-32&&Math.abs(x)>5.7-margin)return false;
+ if(z>114&&Math.abs(x)>5.7-margin)return false;
  let within=false;
  for(let i=0,j=islandOutline.length-1;i<islandOutline.length;j=i++){
    const [a,b]=islandOutline[i],[c,d]=islandOutline[j];
@@ -89,8 +90,28 @@ const gearRatios=[1030,505,310,228,187];
 const trackGears=[515,305,210,157,123,99,86];
 function steeringRate(velocity,steer,onTrack){
  const speed=Math.abs(velocity);
- const response=1+Math.max(0,speed-8)*(onTrack ? .022 : .051);
- return steer*2.35*Math.tanh(velocity*.75)/response;
+ if(!onTrack)return steer*2.35*Math.tanh(velocity*.75)/(1+Math.max(0,speed-8)*.051);
+ // Preserve lock through hairpins, but reduce yaw for corrections on fast straights.
+ const response=1+.014*Math.max(0,speed-8)+.00048*Math.max(0,speed-35)**2;
+ return steer*2.35*Math.tanh(velocity/10.5)/response;
+}
+function updateSteering(dt,turn,onTrack){
+ const speed=Math.abs(state.velocity);
+ if(!onTrack){
+   const response=turn===0?13:10-Math.min(3,speed*.05);
+   state.steer+=(turn-state.steer)*(1-Math.exp(-dt*response));
+   return;
+ }
+ // Unwind first on direction changes, using the remaining time for opposite lock.
+ if(turn*state.steer<0){
+   const unwind=Math.min(dt,Math.abs(state.steer)/18);
+   state.steer-=Math.sign(state.steer)*18*unwind;
+   dt-=unwind;
+ }
+ const centering=Math.abs(turn)<Math.abs(state.steer);
+ const lockTime=.14+.19*Math.min(1,speed/trackTopSpeed);
+ const change=dt*(centering?14:1/lockTime);
+ state.steer+=Math.max(-change,Math.min(change,turn-state.steer));
 }
 function updatePowertrain(dt,throttle,reverse,braking=false){
  const ratios=race?trackGears:gearRatios;

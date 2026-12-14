@@ -33,7 +33,7 @@ function createCoastalWeather(T, scene, sun, fill, road, moonDirection) {
         float h=max(d.y,0.);
         vec2 p=d.xz/(h+.15)*1.7+vec2(time*.012,0.);
         float clouds=.60*noise(p)+.28*noise(p*2.1)+.12*noise(p*4.2);
-        vec3 sky=mix(horizon,zenith,smoothstep(-.04,.36,h));
+        vec3 sky=mix(horizon,zenith,smoothstep(0.,.46,h));
         float cover=smoothstep(.57-cloudCover*.24,.79-cloudCover*.14,clouds)*smoothstep(0.,.16,h);
         vec3 cloudColor=mix(vec3(.96,.96,.90),horizon*.78,cloudCover);
         vec3 nightCloud=mix(zenith*.60,horizon*.88,1.-smoothstep(.04,.32,h));
@@ -44,7 +44,7 @@ function createCoastalWeather(T, scene, sun, fill, road, moonDirection) {
         float starDist=length(fract(starUV)-scatter);
         float star=step(.965,seed)*(1.-smoothstep(radius*.4,radius+fwidth(starDist)*.65,starDist));
         float twinkle=.72+.28*sin(time*1.4+seed*129.);
-        sky+=vec3(.48,.66,1.)*star*twinkle*night*(1.-cover*.83)*(1.-cloudCover*.58)*smoothstep(.025,.24,h);
+        sky+=vec3(.48,.66,1.)*star*twinkle*night*(1.-cover*.83)*(1.-cloudCover*.58)*smoothstep(.035,.18,h);
         float moonAngle=max(0.,1.-dot(d,moonDirection));
         float disc=1.-smoothstep(.00051,.00061,moonAngle);
         float halo=exp(-moonAngle*235.)*.19+exp(-moonAngle*45.)*.083;
@@ -73,7 +73,7 @@ function createCoastalWeather(T, scene, sun, fill, road, moonDirection) {
   // One rain phase per 5 min 8 s, with overcast skies on approach.
   const forecast=[0,0,3,1,3,0,0,3,1,1,2,3,0,3];
   const skyColor=new T.Color(),horizonColor=new T.Color(),lightColor=new T.Color();
-  const nightSky=new T.Color('#102052'),nightHorizon=new T.Color('#392d60');
+  const nightSky=new T.Color('#0c1944'),nightHorizon=new T.Color('#384770');
   const nightLight=new T.Color('#a397ed'),nightFill=new T.Color('#809cff');
   const nightGround=new T.Color('#58507b'),dayGround=fill.groundColor.clone();
   const sunset=new T.Color('#f2a68d'),warmLight=new T.Color('#ffc591'),newDaylight=fill.color.clone();
@@ -109,7 +109,9 @@ function createCoastalWeather(T, scene, sun, fill, road, moonDirection) {
       horizonColor.lerpColors(a.horizon,b.horizon,blend).lerp(sunset,twilight*.83).lerp(nightHorizon,this.night);
       lightColor.lerpColors(a.light,b.light,blend).lerp(warmLight,twilight).lerp(nightLight,this.night);
       fog.color.lerp(horizonColor,ease);
-      fog.density=T.MathUtils.lerp(fog.density,(mix(a.fog,b.fog)+this.night*.009)*Math.min(1,11/viewDistance),ease);
+      // Keep the horizon and visibility independent of the current driving area.
+      const haze=Math.min(mix(a.fog,b.fog),.0065+this.rain*.004);
+      fog.density=T.MathUtils.lerp(fog.density,haze*Math.min(1,11/viewDistance),ease);
       sun.color.lerp(lightColor,ease);
       sun.intensity=T.MathUtils.lerp(sun.intensity,T.MathUtils.lerp(.105,mix(a.sun,b.sun),daylight),ease);
       const moonlightLevel=this.night*(1-this.rain*.88)*T.MathUtils.lerp(1.1,.45,this.wind);

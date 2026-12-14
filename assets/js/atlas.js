@@ -3,14 +3,14 @@ let raceMap,miniRoads;
 // The road network stays in world coordinates. Only the distant peninsula
 // uses a compressed scale, anchored at the island gate.
 function makeRaceMap(mapTrees){
- const w=920,h=540,dpr=window.devicePixelRatio>1?2:1.5;
- const point=([x,z])=>[115+3.58*z+1.14*x,319+3.56*x-1.13*z];
+ const w=1340,h=940,dpr=window.devicePixelRatio>1?2:1.5;
+ const point=([x,z])=>[645+3.85*x,845-3.85*Math.min(z,130)-66*Math.max(0,z-130)/(gpGate-130)];
  const [gx,gy]=point([0,gpGate]);
- const northPoint=([x,z])=>[gx+.78*(z-gpGate)+.04*x,gy+.83*x];
+ const northPoint=([x,z])=>[gx+.27*x,gy-.27*(z-gpGate)];
  const markers=[...stops,...landmarks].map(place=>{const [x,y]=point([place.x,place.z]);return{x,y,place}});
  const roads=getRoadNetwork().routes.map(road=>road.map(({x,z})=>point([x,z])));
  const landscape=getGPLandscape(window.THREE);
- const track=landscape.rows.filter((_,i)=>i%2===0).map(p=>northPoint([p.x,p.z]));
+ const track=landscape.rows.filter((_,i)=>i%6===0).map(p=>northPoint([p.x,p.z]));
  track.push(track[0]);
  const background=document.createElement('canvas');background.width=w*dpr;background.height=h*dpr;
  // Rasterize the dense, clipped terrain once, off the WebGL render queue.
@@ -35,7 +35,7 @@ function makeRaceMap(mapTrees){
  for(let i=0;i<650;i++)oval(random()*w,random()*h,1+random()*5,.6,'#a9ddff18',-.2);
  g.beginPath();
  roundCoast(islandOutline.map(point));roundCoast(gpPeninsula.map(northPoint));
- for(const [x,y,r] of [[75,133,12],[59,153,5],[508,454,10],[533,448,4],[848,455,10]]){
+ for(const [x,y,r] of [[51,283,12],[68,301,5],[451,166,10],[475,157,4],[485,854,10]]){
    g.moveTo(x+r,y);g.ellipse(x,y,r,r*.75,0,0,Math.PI*2);g.closePath();
  }
  for(let i=17;i>=1;i--)stroke(17+i*2.3,'rgba(71,228,208,'+(.018+(17-i)*.011)+')');
@@ -43,10 +43,12 @@ function makeRaceMap(mapTrees){
  g.fillStyle='#eab77c';g.fill();
  g.save();g.clip();
  g.fillStyle='#899047';g.fill();stroke(16,'#edbb7e');
+ g.save();g.beginPath();roundCoast(gpPeninsula.map(northPoint));g.fillStyle='#c9ad80';g.fill();g.restore();
+ const [mx,my]=northPoint([305,gpGrid-134]);rect(mx,my,25,35,'#118a9f');
  for(let i=0;i<2000;i++)oval(random()*w,random()*h,4+random()*21,3+random()*10,i%2?'#faff8115':'#263b1a16',random()*3);
  for(let i=0;i<14000;i++)rect(random()*w,random()*h,.6+random()*1.4,1,i%2?'#ffffac38':'#14250935');
  const paths=[...roads,track];
- const widths=paths.map((_,i)=>i===roads.length?12:Math.min(23,roadWidths[i]*3.55));
+ const widths=paths.map((_,i)=>i===roads.length?4:Math.min(23,roadWidths[i]*3.55));
  paths.forEach((line,i)=>{
    traceMapLine(g,line);stroke(widths[i]+12,'#dbab6d');stroke(widths[i]+7,'#f2ce91');
  });
@@ -72,7 +74,7 @@ function makeRaceMap(mapTrees){
      crown(x,y-r*.56,r*.84,tree.tint);
    }
  }
- for(const tree of landscape.trees)crown(...northPoint([tree.x,tree.z]),2.4+tree.h*.09,tree.tint);
+ for(const tree of landscape.trees)crown(...northPoint([tree.x,tree.z]),1.2+tree.h*.04,tree.tint);
  g.restore();
  const [px,py]=point([pond.x,pond.z]);
  for(const [r,color] of [[17,'#efc388'],[14,'#67d9bd'],[10,'#358d98']])oval(px,py,r,r*.67,color,1.24);
@@ -92,7 +94,7 @@ function makeRaceMap(mapTrees){
    traceMapLine(g,line);
    stroke(widths[i],i===roads.length||isRacingRoad(i)?'#49413c':'#916f58');
  });
- function at(x,z,draw,angle=-.306){
+ function at(x,z,draw,angle=-Math.PI/2){
    g.save();g.translate(...point([x,z]));g.rotate(angle);draw();g.restore();
  }
  function checks(x,z){
@@ -128,12 +130,15 @@ function makeRaceMap(mapTrees){
  });
  at(-3,-12,()=>{for(let i=0;i<8;i++)rect(-i*3,0,2.6,9,'#a46c45')});
  at(-5.6,-16,()=>{oval(0,0,9,4,'#f15539');oval(0,0,6,2,'#fff6de')},-.6);
- for(let i=0;i<5;i++)rect(gx+26+i*9,gy+11,8,5,i%2?'#cd5944':'#fff2c8');
- for(let i=0;i<10;i++)rect(gx+26+i*4,gy-12,3,8,i%2?'#7c3832':'#ead5bb');
- for(let i=0;i<6;i++)for(let j=0;j<2;j++)rect(gx+23+j*2,gy-5+i*2,2,2,(i+j)%2?'#171620':'#fff8ef');
- g.save();g.translate(w-42,42);g.rotate(Math.atan2(-1.13,3.58)+Math.PI/2);
+ const [sx,sy]=track[0];
+ traceMapLine(g,[[gx,gy],[sx,sy]]);stroke(7,'#292234');stroke(3,'#fff5db');
+ for(let i=0;i<6;i++)for(let j=0;j<2;j++)rect(sx-5+i*2,sy+j*2,2,2,(i+j)%2?'#171620':'#fff8ef');
+ g.textAlign='left';g.fillStyle='#fff6df';g.font='bold 21px Arial';
+ g.fillText(gpEntrance.title.toUpperCase(),934,130);
+ g.font='bold 16px Arial';g.fillText('5,281 km · 16 cua',934,154);
+ g.save();g.translate(1100,63);
  traceMapLine(g,[[0,-17],[7,10],[0,6],[-7,10]]);g.closePath();g.fillStyle='#fff4d7';g.fill();g.restore();
- g.font='bold 13px Arial';g.textAlign='center';g.fillStyle='#fff6df';g.fillText('B',w-42,70);
+ g.font='bold 13px Arial';g.textAlign='center';g.fillStyle='#fff6df';g.fillText('B',1100,91);
  return {w,h,dpr,background,point,markers};
 }
 
@@ -161,24 +166,87 @@ function prepareIslandMap(mapTrees){
  raceMap??=makeRaceMap(mapTrees);
 }
 
-function paintIslandMap(canvas,route=null,mapTrees=[]){
- prepareIslandMap(mapTrees);
- const {w,h,dpr,background,point,markers}=raceMap;
- if(canvas.width!==w*dpr||canvas.height!==h*dpr){canvas.width=w*dpr;canvas.height=h*dpr}
- if(background.parentNode!==canvas.parentNode){
-   background.className='atlasTerrain';
-   background.setAttribute('aria-hidden','true');
-   canvas.before(background);
+function bindAtlasView(canvas,pins,trees){
+ prepareIslandMap(trees);
+ const {w,h,background,point,markers}=raceMap;
+ const box=canvas.parentElement,g=canvas.getContext('2d'),touches=new Map();
+ let route,zoom=1,cx=w/2,cy=h/2,dragged=false;
+ const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+ function draw(){
+   const width=box.clientWidth,height=box.clientHeight;
+   if(!height)return;
+   const scale=zoom*height/h,dpr=Math.min(2,window.devicePixelRatio||1);
+   const halfW=width/(2*scale),halfH=height/(2*scale);
+   cx=clamp(cx,halfW,w-halfW);cy=clamp(cy,halfH,h-halfH);
+   if(canvas.width!==Math.round(width*dpr)||canvas.height!==Math.round(height*dpr)){
+     canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+   }
+   const screen=([x,y])=>[width/2+(x-cx)*scale,height/2+(y-cy)*scale];
+   g.setTransform(dpr,0,0,dpr,0,0);
+   g.drawImage(background,...screen([0,0]),w*scale,h*scale);
+   paintMapGuidance(g,p=>screen(point(p)),route);
+   g.save();g.translate(...screen(point([state.x,state.z])));g.rotate(state.angle);
+   traceMapLine(g,[[0,-11],[7,7],[0,4],[-7,7]]);g.closePath();
+   g.lineWidth=2.5;g.strokeStyle='#fff6df';g.stroke();g.fillStyle='#ff424a';g.fill();g.restore();
+   pins.forEach((pin,i)=>{
+     const [x,y]=screen([markers[i].x,markers[i].y]);
+     pin.style.left=x+'px';pin.style.top=y+'px';
+     pin.classList.toggle('nearLeft',x<100);
+     pin.classList.toggle('nearRight',x>width-100);
+     pin.classList.toggle('nearTop',y<55);
+   });
+   $('atlasPlus').disabled=zoom>=4;
+   $('atlasMinus').disabled=zoom<=1;
  }
- const g=canvas.getContext('2d');
- g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
- paintMapGuidance(g,point,route);
- const [x,y]=point([state.x,state.z]),[fx,fy]=point([state.x+Math.sin(state.angle),state.z+Math.cos(state.angle)]);
- g.save();g.translate(x,y);g.rotate(Math.atan2(fy-y,fx-x)+Math.PI/2);
- g.beginPath();g.moveTo(0,-11);g.lineTo(7,7);g.lineTo(0,4);g.lineTo(-7,7);g.closePath();
- g.lineWidth=2.5;g.strokeStyle='#fff6df';g.stroke();g.fillStyle='#ff424a';g.fill();g.restore();
-
- return markers.map(({x,y})=>({x:x/w,y:y/h}));
+ function transform(factor,x=0,y=0,dx=0,dy=0){
+   const next=clamp(zoom*factor,1,4),units=h/box.clientHeight;
+   cx+=units*((x-dx)/zoom-x/next);
+   cy+=units*((y-dy)/zoom-y/next);
+   zoom=next;draw();
+ }
+ $('atlasPlus').onclick=()=>transform(1.3);
+ $('atlasMinus').onclick=()=>transform(1/1.3);
+ $('atlasFit').onclick=()=>{zoom=1;cx=w/2;cy=h/2;draw()};
+ function relative(e){
+   const r=box.getBoundingClientRect();
+   return [e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2];
+ }
+ box.addEventListener('wheel',e=>{
+   e.preventDefault();
+   transform(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-180,180)*.002),...relative(e));
+ },{passive:false});
+ function gesture(){
+   const [a,b=a]=touches.values();
+   return [(a[0]+b[0])/2,(a[1]+b[1])/2,Math.max(1,Math.hypot(b[0]-a[0],b[1]-a[1]))];
+ }
+ box.onpointerdown=e=>{
+   if(e.button!==0||e.target.closest('.atlasZoom')||touches.size>=2)return;
+   dragged=touches.size>0;
+   touches.set(e.pointerId,relative(e));
+   e.target.setPointerCapture(e.pointerId);
+ };
+ box.onpointermove=e=>{
+   if(!touches.has(e.pointerId))return;
+   const [a,b,d]=gesture(),p=relative(e);
+   if(!dragged&&Math.hypot(p[0]-a,p[1]-b)<4)return;
+   dragged=true;
+   touches.set(e.pointerId,p);
+   const [x,y,dist]=gesture();
+   transform(dist/d,x,y,x-a,y-b);
+ };
+ box.onlostpointercapture=box.onpointercancel=box.onpointerup=e=>touches.delete(e.pointerId);
+ box.addEventListener('click',e=>{
+   if(dragged&&e.detail&&e.target.closest('.atlasPin'))e.stopPropagation();
+ },true);
+ pins.forEach((pin,i)=>pin.onfocus=()=>{
+   if(pin.matches(':focus-visible')){
+     cx=markers[i].x;cy=markers[i].y;draw();
+   }
+ });
+ const observer=new ResizeObserver(draw);
+ observer.observe(box);
+ panel.addEventListener('close',()=>observer.disconnect(),{once:true});
+ return preview=>{route=preview;draw()};
 }
 
 // The island and circuit share the camera, road strokes and car marker.
@@ -196,7 +264,7 @@ function islandMapData(route){
  const point=minimapProjection(state.angle,7);
  if(!miniRoads){
    miniRoads=getRoadNetwork().routes.slice();
-   miniRoads.push(gpCurve(window.THREE).getSpacedPoints(560).map(p=>({x:p.x,z:p.z})));
+   miniRoads.push(getGPLandscape(window.THREE).rows.filter(p=>p.z>gpGrid-320&&p.z<gpGrid-160&&Math.abs(p.x)<45));
  }
  // Split at the edge of the visible neighbourhood to avoid false shortcuts.
  const roads=[];

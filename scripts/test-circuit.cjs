@@ -23,7 +23,9 @@ const {state,course,curve,gate,network,places}=vm.runInContext(`
     course:createCircuit(window.THREE,new window.THREE.Scene(),new window.THREE.MeshStandardMaterial())})
 `,context);
 for(const place of places)assert.ok(Number.isFinite(network.navigate(0,-8,place).distance),place.title);
-assert.ok(network.navigate(0,-8,places.at(-1)).distance<190);
+const approach=network.navigate(0,-8,places.at(-1)).distance;
+assert.ok(approach<310);
+console.log('Island start to circuit entrance:',Math.round(approach),'m');
 const west=vm.runInContext(`({
   curves:createRoadCurves(window.THREE),roadWidths,tripletSite,distanceToArea,
   pond,insideShore,playProps,stops,westIndex:islandRoads.indexOf(tripletRoad)
@@ -69,6 +71,8 @@ function advance(dt){
   assert.ok(Math.hypot(state.x-x,state.z-z)<=Math.abs(step)+1e-7,'Wall displaced car');
 }
 const {gpRailEnds,returningToIsland}=vm.runInContext('({gpRailEnds,returningToIsland})',context);
+const entry=gate;
+assert.ok(Math.abs(course.length-5281)<.05);
 const bend=curve.getSpacedPoints(6000).slice(-300);
 for(const [i,end] of gpRailEnds.entries()){
   const railX=i?5.7:-5.7;
@@ -76,14 +80,15 @@ for(const [i,end] of gpRailEnds.entries()){
     assert(Math.hypot(p.x-railX,Math.max(0,p.z-end))>9,'Entry rail inside racing corridor');
   }
 }
-assert(!returningToIsland(-2,gate+.1,-1,gate-.1),'Lateral crossing left the circuit');
-assert(returningToIsland(0,gate+.1,0,gate-.1),'Exit back to island blocked');
+assert(!returningToIsland(-2,entry+.1,-1,entry-.1),'Lateral crossing left the circuit');
+assert(returningToIsland(0,entry+.1,0,entry-.1),'Exit back to island blocked');
 for(const x of [-4.69,0,4.69]){
   Object.assign(state,{x,z:gate,angle:0,velocity:25});
   course.join();
+  assert.equal(state.z,gate);
   for(let i=0;i<150;i++)advance(1/120);
   assert.equal(state.velocity,25,'Entry hit a wall');
-  assert(state.z>gate+30,'Entry stalled before the grid');
+  assert(state.z>entry+30,'Entry stalled before the grid');
 }
 const trackLimit=vm.runInContext('trackTopSpeed',context);
 for(const side of [-1,1])for(const angle of [.21,.8,Math.PI/2])for(const speed of [12,28,52,trackLimit]){
@@ -132,6 +137,12 @@ for(let i=-14;i<=count+2;i++){
 }
 course.clock(performance.now());
 assert.match(labels.lapInfo.textContent,/VÒNG 2/);
+context.minimap=()=>{};
+course.toggleMap();
+const overview=course.mapData(()=>()=>[0,0]);
+assert.equal(overview.labels.length,2);
+for(const [x,y] of overview.roads[0])assert(x>0&&x<240&&y>0&&y<180);
+assert(overview.flag[1]>70&&overview.flag[1]<100);
 // Check full-throttle pulls and braking across common frame rates.
 for(const onTrack of [false,true]){
   vm.runInContext('race='+(onTrack?'{}':'null'),context);
@@ -157,3 +168,179 @@ for(const onTrack of [false,true]){
   }
 }
 console.log('Navigation, clearance, lap timing, acceleration and braking passed.');
+
+const drawing=new Proxy({createLinearGradient:()=>({addColorStop(){}})},{
+  get:(target,key)=>target[key]??(()=>{})
+});
+context.document.createElement=()=>({getContext:()=>drawing});
+vm.runInContext(read('assets/js/atlas.js'),context);
+const atlas=context.makeRaceMap([]);
+assert(atlas.w>atlas.h);
+assert(atlas.point([0,gate])[1]<atlas.point([0,0])[1]);
+for(const {x,y} of atlas.markers)assert(x>0&&x<atlas.w&&y>0&&y<atlas.h);
+const grid=vm.runInContext('gpGrid',context);
+course.join(true);
+assert.ok(Math.abs(state.x)<.5&&grid-state.z>20&&grid-state.z<24);
+assert.equal(state.velocity,0);
+const crossing=curve.getSpacedPoints(6000).filter(p=>Math.abs(p.x)<7&&p.z<grid-320);
+assert(crossing.length>10&&crossing.every(p=>p.y>7));
+assert(groundLevel());
+function groundLevel(){
+  return curve.getSpacedPoints(6000).filter(p=>Math.abs(p.z-gate)<1&&Math.abs(p.x)<5).some(p=>p.y<.15);
+}
+course.illuminate(1);
+assert(course.floodlights.length>260);
+const trails=course.root.children.find(mesh=>mesh.material.uniforms?.speed).material;
+assert.equal(trails.visible,false);
+course.illuminate(1,1);
+assert.equal(trails.visible,true);
+assert.equal(places.at(-1).title,'Triplet GP');
+vm.runInContext(read('assets/js/weather.js'),context);
+function sampleSky(mode,onTrack){
+  vm.runInContext('race='+(onTrack?'{height:0}':'null'),context);
+  const scene=new T.Scene();
+  const weather=context.createCoastalWeather(T,scene,new T.DirectionalLight(),new T.HemisphereLight(),
+    new T.MeshStandardMaterial(),{value:new T.Vector3(0,1,0)});
+  weather.setMode(mode);
+  weather.update(1,new T.PerspectiveCamera(),true);
+  const sky=scene.children.find(mesh=>mesh.material?.uniforms?.zenith).material.uniforms;
+  return [weather.fog.density,weather.fog.color.getHex(),sky.zenith.value.getHex(),sky.moonGlow.value];
+}
+for(const mode of ['day','night'])assert.deepEqual(sampleSky(mode,false),sampleSky(mode,true));
+console.log('Day/night sky continuity and speed trails passed.');
+console.log('Landscape viewport, north-up island, overpass and floodlights passed.');
+const events={};
+const viewport={
+  clientWidth:420,clientHeight:300,
+  getBoundingClientRect(){return {left:0,top:0,width:420,height:300}},
+  addEventListener(name,listener){events[name]=listener}
+};
+context.ResizeObserver=class{observe(){}disconnect(){}};
+context.panel={addEventListener(){}};
+const pins=atlas.markers.map(()=>({style:{},classList:{toggle(){}}}));
+const render=context.bindAtlasView({parentElement:viewport,getContext:()=>drawing},pins,[]);
+render(null);
+const position=()=>parseFloat(pins[0].style.top);
+const initial=position();
+events.wheel({preventDefault(){},deltaY:-120,clientX:210,clientY:150});
+assert(position()>initial);
+const pointer=(pointerId,clientX,clientY)=>({
+  pointerId,clientX,clientY,button:0,target:{closest:()=>null,setPointerCapture(){}}
+});
+viewport.onpointerdown(pointer(1,150,150));
+const beforeDrag=position();
+viewport.onpointermove(pointer(1,150,125));
+assert(Math.abs(position()-beforeDrag+25)<.01);
+viewport.onpointerdown(pointer(2,270,125));
+viewport.onpointermove(pointer(2,330,125));
+assert(position()>beforeDrag);
+viewport.onpointerup(pointer(1));
+viewport.onpointerup(pointer(2));
+labels.atlasFit.onclick();
+assert.equal(position(),initial);
+console.log('Map wheel, drag, pinch and fit passed.');
+
+course.setRacingLine(true);
+const line=course.root.getObjectByName('Racing Line');
+const linePositions=line.geometry.attributes.position;
+const target=line.geometry.attributes.targetSpeed;
+const samples=vm.runInContext('getGPLandscape(window.THREE).rows',context);
+assert.equal(linePositions.count,(samples.length+1)*2);
+for(let i=0;i<=samples.length;i++){
+  const p=samples[i%samples.length];
+  for(const k of [2*i,2*i+1]){
+    assert(Math.hypot(linePositions.getX(k)-p.x,linePositions.getZ(k)+p.z)<5);
+    assert(Math.abs(linePositions.getY(k)-p.y-.055)<.001);
+    assert(target.getX(k)>0&&target.getX(k)<=trackLimit+.001);
+    if(i<samples.length){
+      const dx=linePositions.getX(k+2)-linePositions.getX(k);
+      const dz=linePositions.getZ(k+2)-linePositions.getZ(k);
+      assert(dx*p.dx-dz*p.dz>0,'Racing line folds back at sample '+i);
+    }
+  }
+}
+function lineSide(m){
+  const i=Math.round(m*samples.length/course.length),p=samples[i];
+  const center=new T.Vector3().fromBufferAttribute(linePositions,2*i)
+    .lerp(new T.Vector3().fromBufferAttribute(linePositions,2*i+1),.5);
+  return (center.x-p.x)*p.dz+(center.z+p.z)*p.dx;
+}
+// Check the inside edge at each apex and the outside of the major braking zones.
+for(const m of [272,521,953,1328,2530,2863,3610,4354,4472])assert(lineSide(m)<-3,'Left apex '+m);
+for(const m of [727,2590,3976,4107,4239,4776,4996])assert(lineSide(m)>3,'Right apex '+m);
+for(const m of [200,1233,2468,3490])assert(lineSide(m)>3,'Corner approach '+m);
+assert(lineSide(4190)<-3);
+assert.equal(target.getX(0),target.getX(linePositions.count-2));
+assert(Math.min(...target.array)<30&&Math.max(...target.array)>85);
+state.velocity=60;
+course.move(state.x,state.z);
+assert.equal(line.material.uniforms.speed.value,60);
+course.setRacingLine(false);
+assert.equal(line.visible,false);
+course.setRacingLine(true);
+assert.equal(line.visible,true);
+assert.equal(course.root.children.filter(child=>child.name==='Racing Line').length,1);
+console.log('Racing line clearance, speed profile and toggle passed.');
+
+// Both sides of the physical racing corridor must progress forward through every turn.
+for(let i=0;i<samples.length;i++){
+  const p=samples[i],q=samples[(i+1)%samples.length];
+  for(const side of [-9,9]){
+    const dx=q.x-p.x+side*(q.dz-p.dz),dz=q.z-p.z-side*(q.dx-p.dx);
+    assert(dx*p.dx+dz*p.dz>0,'Folded barrier at sample '+i);
+  }
+}
+vm.runInContext('race={}',context);
+const metres=course.length/samples.length;
+function driveTurns(start,end,speed,offset,turnAt){
+  course.reset();
+  let i=Math.round(start/metres);
+  for(let j=-14;j<=i;j++){
+    const p=samples[(j+samples.length)%samples.length];
+    course.move(p.x,p.z);
+  }
+  const p=samples[i];
+  Object.assign(state,{x:p.x+offset*p.dz,z:p.z-offset*p.dx,angle:Math.atan2(p.dx,p.dz),
+    velocity:speed/3.6,steer:0,gear:2,shift:0});
+  const dt=1/120,dist=q=>Math.hypot(q.x-state.x,q.z-state.z);
+  for(let tick=0;tick<2100&&i*metres<end;tick++){
+    const turn=turnAt(i*metres,state.angle);
+    const input=course.steeringInput(turn);
+    assert(input*turn>=0&&Math.abs(input)<=Math.abs(turn),'Assist changed driver intent');
+    context.updateSteering(dt,input,true);
+    context.updatePowertrain(dt,state.velocity<speed/3.6?1:0,0);
+    state.angle+=context.steeringRate(state.velocity,state.steer,true)*dt;
+    advance(dt);
+    while(dist(samples[i+1])<dist(samples[i]))i++;
+    assert(dist(samples[i])<7.3,'Car reached wall at '+Math.round(i*metres)+' m');
+  }
+  assert(i*metres>=end,'Car stuck in turn');
+}
+for(const speed of [70,100,130])for(const offset of [-3,0,3.5]){
+  driveTurns(210,315,speed,offset,(m,angle)=>m>=236&&angle> -1.655?-1:0);
+}
+for(const speed of [45,55,65]){
+  driveTurns(2460,2640,speed,3.7,(m,angle)=>
+    m>=2505&&m<2565&&angle>0?-1:m>=2566&&angle<1.437?1:0);
+}
+// Restart beside the inside wall of turn 1 while still holding left and gas.
+for(const m of [240,253,265,275]){
+  course.reset();
+  const index=Math.round(m/metres);
+  for(let i=-14;i<=index;i++){
+    const p=samples[(i+samples.length)%samples.length];
+    course.move(p.x,p.z);
+  }
+  const p=samples[index];
+  Object.assign(state,{x:p.x-7.31*p.dz,z:p.z+7.31*p.dx,angle:Math.atan2(p.dx,p.dz),
+    velocity:0,steer:0,gear:1,shift:0});
+  const {x,z}=state;
+  for(let j=0;j<240;j++){
+    context.updateSteering(1/120,course.steeringInput(-1),true);
+    context.updatePowertrain(1/120,1,0);
+    state.angle+=context.steeringRate(state.velocity,state.steer,true)/120;
+    advance(1/120);
+  }
+  assert(Math.hypot(state.x-x,state.z-z)>24,'Pinned against turn 1 wall at '+m);
+}
+console.log('Barrier clearance, turn 1 and left-right chicane steering passed.');

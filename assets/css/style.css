@@ -369,7 +369,7 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
 .garageInfo button{background:var(--race-raised);color:var(--race-text);border:1px solid var(--race-line);border-radius:10px}
 /* Island atlas and map controls */
 #panel.atlasOpen{
- width:min(94vw,920px,max(570px,calc((100svh - 213px)*1.7)));max-height:94svh;overflow:auto;
+ width:min(95vw,900px,max(560px,calc(132svh - 268px)));max-height:94svh;overflow:auto;
  padding:16px 18px 12px;border:1px solid var(--race-line);border-radius:22px;
  background:var(--race-navy);
  box-shadow:0 20px 65px #06070b88;color:var(--race-text)
@@ -381,14 +381,19 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
 .atlasHeading{padding:0 45px 12px 2px}
 #panel .atlasHeading h2{font:italic 800 clamp(28px,3.2vw,39px)/1.05 var(--display);margin:0;color:#eef0f4}
 .atlasHeading small{margin-left:auto;color:#eef0f4;background:#06132eaa;font:700 11px var(--body);padding:6px 10px;border-radius:18px;white-space:nowrap}
-.atlasDrawing{position:relative;isolation:isolate;overflow:hidden;border:1px solid #fff6dc4a;border-radius:14px;background:#231f22}
+.atlasDrawing{position:relative;isolation:isolate;overflow:clip;aspect-ratio:1.4;border:1px solid #fff6dc4a;border-radius:14px;background:#243c56;touch-action:none;user-select:none;cursor:grab}
+.atlasDrawing:active{cursor:grabbing}
+.atlasZoom{position:absolute;right:10px;bottom:10px;display:grid;gap:1px;background:#536880;border-radius:11px;overflow:hidden;box-shadow:0 2px 8px #08132e44}
+.atlasZoom button{display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;background:#101f38;color:white;font:600 21px var(--body)}
+.atlasZoom button:hover{background:#234474}
+.atlasZoom button:disabled{color:#8997af}
+.atlasZoom svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
 #panel.atlasOpen::backdrop{background:#07081099;backdrop-filter:none}
-.atlasTerrain{width:100%;height:auto;display:block}
 #routeChart{position:absolute;inset:0;width:100%;height:100%}
 .atlasPins{position:absolute;inset:0}
 .atlasPin{
  position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);
- width:clamp(19px,3.9%,36px);aspect-ratio:1;padding:0;border:0;background:transparent;
+ width:clamp(21px,4.2%,32px);aspect-ratio:1;padding:0;border:0;background:transparent;
  color:#182038;font:800 11px var(--body);touch-action:manipulation;outline-offset:0
 }
 .atlasPin::before,.atlasPin::after{content:"";grid-area:1/1}
@@ -422,8 +427,9 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
 .atlasFooter{justify-content:space-between;border-top:1px solid #ffede029;padding-top:7px}
 .atlasFooter button{gap:6px;color:#eef0f4;background:none;border:0;font:600 12px var(--body);padding:6px 2px}
 .atlasFooter button:hover{color:#fff2b4}
-@media(max-width:600px){
+@media(max-width:700px){
  #panel.atlasOpen{padding:12px 9px 7px;border-radius:16px;width:97vw}
+ .atlasDrawing{aspect-ratio:1.12}
  #panel.atlasOpen #close{top:10px;right:8px;width:30px;height:30px}
  .atlasHeading{padding-right:35px;gap:4px}
  #panel .atlasHeading h2{font-size:clamp(20px,6.4vw,28px)}
@@ -547,6 +553,13 @@ header .tools #raceEntry{
 .gpActions #raceReset{background:#e31923}
 .gpActions #mapMode{flex:none}
 .gpActions button:hover{filter:brightness(1.3)}
+#racingLine{pointer-events:auto;display:flex;align-items:center;gap:7px;margin-top:4px;padding:5px 9px;min-height:34px;background:#171724ed;color:#fff;border:1px solid #ffffff40;border-radius:4px;font:700 12px var(--body)}
+#racingLine svg{width:19px;height:19px;fill:none;stroke-width:2.8}
+#racingLine kbd{font:700 10px var(--mono);border:1px solid #ffffff52;padding:1px 4px;border-radius:3px}
+#racingLine span{margin-left:auto;font-size:11px;color:#c7ccd7}
+#racingLine[aria-pressed=true]{border-color:#42ef98;background:#0c322df5}
+#racingLine[aria-pressed=true] span{color:#61ffb1}
+@media(pointer:coarse){#racingLine kbd{display:none}}
 .racing #map{pointer-events:none}
 @media(max-width:930px){header nav{display:none}}
 @media(max-width:760px),(max-height:550px){
@@ -557,7 +570,7 @@ header .tools #raceEntry{
  .gpSession b{width:27px;font-size:18px}
  #lapTime{font-size:16px}
  #lapInfo{font-size:10px}
- #gpRows{max-height:clamp(88px,calc(100svh - 315px),270px)}
+ #gpRows{max-height:clamp(88px,calc(100svh - 353px),270px)}
  #gpRows li>span,#gpRows button{grid-template-columns:22px minmax(0,1fr) 65px}
  #gpRows strong{font-size:11px;margin:2px 3px 2px 4px;padding-left:4px;border-width:3px}
  #gpRows .longName{font-size:10px}
@@ -569,6 +582,7 @@ header .tools #raceEntry{
  #gpRows{max-height:clamp(70px,calc(100svh - 230px),210px)}
  .gpActions{position:absolute;left:calc(100% + 5px);top:0;margin:0}
  .gpActions button{min-height:30px}
+ #racingLine{position:absolute;left:calc(100% + 5px);top:30px;width:160px;min-height:30px;font-size:11px}
 }
 @media(max-width:360px){#raceEntry i{display:none}}
 /* Shared driving minimap. Keep the canvas clear for touch steering. */

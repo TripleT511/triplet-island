@@ -289,9 +289,24 @@ function guideToGP(){
  if(panel.open)panel.close();
  begin();routeTarget=gpEntrance;minimap();
 }
-function joinCircuit(){
+let racingLineEnabled=readPreference('racingLine')==='on';
+function syncRacingLine(){
+ const button=$('racingLine');
+ button.setAttribute('aria-pressed',String(racingLineEnabled));
+ button.querySelector('span').textContent=racingLineEnabled?'Bật':'Tắt';
+ race.setRacingLine(racingLineEnabled);
+}
+function toggleRacingLine(){
+ if(!race)return;
+ racingLineEnabled=!racingLineEnabled;
+ savePreference('racingLine',racingLineEnabled?'on':'off');
+ syncRacingLine();
+}
+$('racingLine').onclick=toggleRacingLine;
+function joinCircuit(atGrid=false){
  race=islandView.getCircuit();
- race.join();
+ race.join(atGrid);
+ syncRacingLine();
  $('map').blur();$('map').disabled=true;
  if(routeTarget===gpEntrance)routeTarget=null;
  document.body.classList.add('racing');
@@ -299,6 +314,7 @@ function joinCircuit(){
 }
 function exitRace(shortcut=true){
  if(!race)return;
+ race.setRacingLine(false);
  window.gpTiming?.cancel();
  race=null;$('map').disabled=false;
  document.body.classList.remove('racing');
@@ -358,6 +374,11 @@ function showRoute(){
    <div class="atlasDrawing">
      <canvas id="routeChart" aria-label="Bản đồ đảo và vị trí hiện tại của xe"></canvas>
      <div class="atlasPins" role="group" aria-label="Chọn điểm đến"></div>
+     <div class="atlasZoom">
+       <button id="atlasPlus" aria-label="Phóng to" title="Phóng to">+</button>
+       <button id="atlasMinus" aria-label="Thu nhỏ" title="Thu nhỏ">−</button>
+       <button id="atlasFit" aria-label="Xem toàn đảo" title="Xem toàn đảo">${icon('M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5')}</button>
+     </div>
      <span class="atlasLegend"><i></i> Vị trí của bạn</span>
    </div>
    <div class="atlasNavigate">
@@ -382,27 +403,26 @@ function showRoute(){
    layer.append(pin);
    return pin;
  });
+ const view=bindAtlasView(chart,pins,islandView.mapTrees);
  function select(i){
    selected=i;
    const place=destinations[i],preview=routeTo(place);
    $('atlasDestination').textContent=place.title;
    $('atlasDistance').textContent=preview?.arrived?'Đã đến nơi':preview?Math.round(preview.distance)+' m · '+(place.detail||'Trạm '+(i+1)):'';
-   const positions=paintIslandMap(chart,preview,islandView.mapTrees);
+   view(preview);
    pins.forEach((pin,j)=>{
-     const {x,y}=positions[j];
-     pin.style.left=x*100+'%';pin.style.top=y*100+'%';
-     pin.classList.toggle('nearLeft',x<.28);
-     pin.classList.toggle('nearRight',x>.72);
-     pin.classList.toggle('nearTop',y<.2);
      pin.setAttribute('aria-pressed',String(j===i));
    });
  }
  select(selected);
  $('atlasGuide').onclick=()=>{routeTarget=destinations[selected];begin();panel.close()};
  $('atlasJump').onclick=()=>{
-   routeTarget=destinations[selected]===gpEntrance?gpEntrance:null;
+   routeTarget=null;
    if(selected<stops.length){station(selected,true);return}
-   begin();setCarPosition(...destinations[selected].arrival);panel.close();
+   begin();
+   if(destinations[selected]===gpEntrance)joinCircuit(true);
+   else setCarPosition(...destinations[selected].arrival);
+   panel.close();
  };
  $('atlasAuto').onclick=()=>{routeTarget=null;panel.close()};
  $('home').onclick=()=>{reset();panel.close()};
@@ -415,6 +435,7 @@ function key(e,down){
  if(race&&down&&!e.repeat&&!settings.open&&!weatherMenu.open&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
    if(k==='escape'){exitRace();return}
    if(k==='r'){race.reset();return}
+   if(k==='l'){toggleRacingLine();return}
  }
  if(k==='e'||k==='m'){
    if(!down||e.repeat||e.altKey||e.ctrlKey||e.metaKey||loading||weatherMenu.open||settings.open||panel.open||islandView?.inspecting)return;
@@ -524,8 +545,7 @@ function update(dt){
  const steps=Math.max(1,Math.ceil(dt*120));
  for(let step=0;step<steps;step++){
    const tick=dt/steps;
-   const response=turn===0?13:10-Math.min(3,Math.abs(state.velocity)*.05);
-   state.steer+=(turn-state.steer)*(1-Math.exp(-tick*response));
+   updateSteering(tick,race?race.steeringInput(turn):turn,!!race);
    updatePowertrain(tick,gas,reverse,braking&&!gas&&!reverse);
    state.angle+=steeringRate(state.velocity,state.steer,!!race)*tick;
    const distanceStep=state.velocity*tick;

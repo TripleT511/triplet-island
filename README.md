@@ -10,14 +10,30 @@ Từ vạch xuất phát bên dòng chữ TRIPLET, con đường dẫn qua sân 
 
 ## Triplet GP
 
-Đường đua dài **1,74 km** lấy cảm hứng từ Spa-Francorchamps, với những đoạn leo dốc, cua tay áo và đường thẳng dưới ánh đèn. Mỗi vòng được tính giờ qua ba chặng. Bảng phân hạng kiểu F1 hiển thị **10 tay đua nhanh nhất** cùng khoảng cách thời gian so với người dẫn đầu.
+Đường đua dài **5,281 km** theo [tọa độ Yas Marina](https://github.com/bacinger/f1-circuits/blob/master/circuits/ae-2009.geojson) của Tomislav Bacinger ([MIT](assets/yas-LICENSE.txt)). Ba chặng dài 1.203 m, 2.349 m và 1.729 m theo [sơ đồ FIA](https://www.fia.com/system/files/decision-document/2026_yas_marina_event_-_circuit_map_-_f2_-_yas_marina_2026.pdf). Cầu vượt, cao độ và cảnh quan được mô phỏng để nối đường đua với đảo. Bản đồ hướng Bắc có thể kéo, cuộn hoặc chụm hai ngón để thu phóng.
+
+Trong lúc đua, nhấn **L** hoặc bấm **Racing Line** để bật hoặc tắt dải vạch gợi ý trên mặt đường. Vạch xanh gợi ý tăng ga, vàng nhả ga và đỏ phanh. Màu thay đổi theo tốc độ xe và độ cong của đường. Trình duyệt ghi nhớ lựa chọn này.
 
 ## Công nghệ
 
 - **Three.js và WebGL** dựng hòn đảo, xe và đường đua 3D.
 - **HTML, CSS và JavaScript** tạo giao diện xanh navy lấy cảm hứng từ F1, hỗ trợ bàn phím và màn hình cảm ứng.
 - **Web Audio API** phối tiếng động cơ, sóng biển và thời tiết.
-- **IndexedDB** lưu thành tích trên từng trình duyệt và kết hợp với dữ liệu ban đầu từ [JSON](assets/gp-top10.json).
+- **PHP** lưu Top 10 dùng chung. IndexedDB lưu bản sao ở `triplet-gp-yas5281 → standings → sharedTop10`. Khi không kết nối được API, kết quả cục bộ ở khóa `top10` không tự gửi lên máy chủ.
+
+## Chơi trên máy tính
+
+Nhấp đúp `Play-Local.cmd` trên Windows có PHP 8 và mbstring. Dùng [http://127.0.0.1:8060/](http://127.0.0.1:8060/) trong các trình duyệt trên cùng máy. Giữ cửa sổ PHP mở khi chơi. Nếu máy chủ đã chạy, tệp lệnh chỉ mở lại trang.
+
+Mở trực tiếp `index.html` bằng `file://` chỉ lưu riêng trong từng trình duyệt. Thành tích cũ ở chế độ này không tự chuyển sang BXH chung.
+
+## Triển khai BXH
+
+Đưa `gp.php` lên cùng thư mục với `index.html`, dùng PHP 8 với mbstring, khuyến nghị bật intl. Tạo thư mục `gp-data` cho PHP ghi hoặc cho phép PHP tự tạo thư mục này. Giữ lại `gp-data/yas5281.json` qua các lần triển khai. Máy chủ tĩnh chỉ hỗ trợ chơi cục bộ.
+
+Mở `gp.php` trên cùng domain để kiểm tra phản hồi JSON có trường `rows`. Sau khi lưu một vòng hợp lệ, mở trang bằng trình duyệt khác hoặc vào lại trường đua để tải BXH. Mỗi tên giữ vòng nhanh nhất. API kiểm tra tên và thời gian tối thiểu, chưa xác thực danh tính hay kiểm chứng lượt chạy trên máy chủ.
+
+Chạy `node scripts/test-gp.cjs` để kiểm tra API trên dữ liệu tạm và `node scripts/test-circuit.cjs` để kiểm tra đường đua và bản đồ.
 
 ## Nguồn tài nguyên
 

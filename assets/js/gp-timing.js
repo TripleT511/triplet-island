@@ -1,7 +1,9 @@
 window.gpTiming=(()=>{
-  let rows=[],lap=null,ready,canSave=false;
+  let rows=[],lap=null,revision=0,online=false;
+  const fileMode=window.location?.protocol==='file:';
+  const localLabel=fileMode?'CHỈ MÁY NÀY · MỞ PLAY-LOCAL.CMD ĐỂ DÙNG BXH CHUNG':'CHỈ TRÊN MÁY NÀY';
   // Resolve the limit only after the scene has loaded. Allow shorter inside lines.
-  const validTime=ms=>Number.isSafeInteger(ms)&&ms>=1740*1000*.91/trackTopSpeed;
+  const validTime=ms=>Number.isSafeInteger(ms)&&ms>=gpLength*1000*.91/trackTopSpeed;
   const normalize=name=>name.normalize('NFC').trim().replace(/ +/g,' ');
   const time=ms=>Math.floor(ms/60000)+':'+((ms%60000)/1000).toFixed(3).padStart(6,'0');
   const valid=name=>typeof name==='string' && /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]{0,15}$/u.test(name);
@@ -48,67 +50,77 @@ window.gpTiming=(()=>{
     }));
   }
   // Read, rank and replace in one transaction so two tabs cannot overwrite each other.
-  function updateBoard(extra=[]){
+  function updateBoard(extra=[],snapshot=false){
     return new Promise((resolve,reject)=>{
-      const request=indexedDB.open('triplet-gp',1);
+      const request=indexedDB.open('triplet-gp-yas5281',1);
       request.onupgradeneeded=()=>request.result.createObjectStore('standings');
       request.onerror=()=>reject(request.error);
       request.onsuccess=()=>{
         const db=request.result;
         const tx=db.transaction('standings','readwrite');
-        const store=tx.objectStore('standings'),read=store.get('top10');
+        const store=tx.objectStore('standings'),key=snapshot?'sharedTop10':'top10',read=store.get(key);
         let before,after;
         read.onsuccess=()=>{
           before=rank(Array.isArray(read.result)?read.result:[]);
-          after=rank([...before,...extra]);
-          if(JSON.stringify(after)!==JSON.stringify(read.result))store.put(after,'top10');
+          after=snapshot?extra:rank([...before,...extra]);
+          if(JSON.stringify(after)!==JSON.stringify(read.result))store.put(after,key);
         };
         tx.onabort=()=>reject(tx.error);
         tx.oncomplete=()=>{
-          show(after);
           resolve({before,after});
         };
         db.close();
       };
     });
   }
-  async function prepare(){
-    show([],'ĐANG TẢI');
-    // Populate the tower from disk immediately, while the static seed loads.
-    const local=updateBoard().then(()=>true,()=>false);
-    let seed=[];
+  async function requestBoard(entry){
+    if(fileMode)throw Error('PHP requires an HTTP server');
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),6000);
     try{
-      const res=await fetch('assets/gp-top10.json',{cache:'no-cache',signal:AbortSignal.timeout(4000)});
-      if(res.ok){
-        const data=await res.json();
-        if(Array.isArray(data))seed=rank(data);
-      }
-    }catch{/* A missing seed file must not block local racing. */}
-    if(!await local){show(seed,'CHỈ ĐỌC');return false}
-    if(seed.length){
-      try{await updateBoard(seed)}
-      catch{show(rank([...rows,...seed]),'CHỈ ĐỌC');return false}
-    }
-    return true;
+      const response=await fetch('gp.php',{
+        cache:'no-store',signal:controller.signal,
+        ...(entry?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(entry)}:{})
+      });
+      if(!response.ok)throw Error('GP HTTP '+response.status);
+      const data=await response.json();
+      if(!Array.isArray(data.rows)||typeof data.saved!=='boolean')throw Error('Invalid GP response');
+      return {after:rank(data.rows),saved:data.saved};
+    }finally{clearTimeout(timer)}
   }
-  // app.js defines the HUD helpers later in the deferred script list.
-  document.addEventListener('DOMContentLoaded',()=>{ready??=prepare()},{once:true});
-  async function load(){
+  function shared(list){
+    online=true;
+    show(list);
+    // Private results stay private. A blocked cache must never prevent server saves.
+    updateBoard(list,true).catch(()=>{});
+  }
+  async function refresh(){
+    const current=++revision;
+    if(!rows.length)show([],'ĐANG TẢI');
+    try{
+      const {after}=await requestBoard();
+      if(current===revision)shared(after);
+    }catch{
+      if(current!==revision)return;
+      online=false;
+      try{
+        const {after}=await updateBoard();
+        if(current===revision)show(after,localLabel);
+      }catch{if(current===revision)show([],'MẤT KẾT NỐI')}
+    }
+  }
+  document.addEventListener('DOMContentLoaded',refresh,{once:true});
+  function load(){
     lap=null;
     $('gpBoard').open=true;
-    ready??=prepare();
-    canSave=await ready;
-    if(canSave){
-      // Refresh scores from other tabs without clearing the visible tower.
-      try{await updateBoard()}catch{show(rows,'CHỈ ĐỌC');canSave=false}
-    }
+    refresh();
   }
   function start(){
     lap={gate:0,at:performance.now()};
   }
   function split(step){
     const now=performance.now();
-    if(!lap || step!==lap.gate+1 || now-lap.at<580*1000*.8/trackTopSpeed){lap=null;return}
+    if(!lap || step!==lap.gate+1 || now-lap.at<gpSectors[step-1]*1000*.8/trackTopSpeed){lap=null;return}
     lap.gate=step;lap.at=now;
   }
   function finish(seconds,resume){
@@ -116,14 +128,14 @@ window.gpTiming=(()=>{
     const run=lap;
     const ms=Math.round(seconds*1000);
     // Decide at the line, before opening a dialog or changing the car's speed.
-    if(!run || !canSave || !validTime(ms) || (rows.length===10 && ms>=rows[9].ms)){
+    if(!run || !validTime(ms) || (online && rows.length===10 && ms>=rows[9].ms)){
       resume();
       return;
     }
     const velocity=state.velocity;
     $('content').innerHTML=`
       <div class="eyebrow">TRIPLET GP · HOÀN THÀNH VÒNG</div>
-      <h2 id="panelTitle"></h2><p id="gpMessage" role="status">Bạn muốn lưu thành tích vào top 10?</p>
+      <h2 id="panelTitle"></h2><p id="gpMessage" role="status">Bạn muốn lưu tên và thành tích vào Top 10 công khai?</p>
       <form id="gpForm">
         <label id="gpLabel" hidden>Tên tay đua
           <input id="gpName" maxlength="12" autocomplete="off" placeholder="1–12 ký tự">
@@ -134,6 +146,7 @@ window.gpTiming=(()=>{
     const title=$('panelTitle'),msg=$('gpMessage'),form=$('gpForm'),input=$('gpName');
     const submit=$('gpSubmit'),label=$('gpLabel'),next=$('gpContinue');
     title.textContent=time(ms);
+    if(fileMode)msg.textContent='Mở file trực tiếp chỉ lưu ở trình duyệt này. Muốn dùng BXH chung, hãy chạy Play-Local.cmd. Bạn có muốn lưu riêng vòng này?';
     next.onclick=()=>panel.close();
     openPanel();
     panel.addEventListener('close',()=>{
@@ -150,16 +163,30 @@ window.gpTiming=(()=>{
         input.focus();return;
       }
       submit.disabled=true;
+      msg.textContent='Đang lưu…';
       try{
-        const {before,after}=await updateBoard([{name,ms}]);
-        const sameDriver=r=>r.name.toLowerCase()===name.toLowerCase();
-        const saved=after.some(sameDriver)&&!before.some(r=>sameDriver(r)&&r.ms<=ms);
+        let saved,local=false;
+        try{
+          const result=await requestBoard({name,ms});
+          saved=result.saved;
+          revision++;
+          shared(result.after);
+        }catch(error){
+          if(online)throw error;
+          const {before,after}=await updateBoard([{name,ms}]);
+          const sameDriver=r=>r.name.toLowerCase()===name.toLowerCase();
+          saved=after.some(sameDriver)&&!before.some(r=>sameDriver(r)&&r.ms<=ms);
+          local=true;
+          if(!online)show(after,localLabel);
+        }
         if(run!==lap || !panel.open)return;
         form.hidden=true;next.textContent='Tiếp tục đua';
-        msg.textContent=saved?'Đã lưu thành tích của '+name+'.':'Tên này đã có vòng tốt hơn hoặc bảng xếp hạng vừa thay đổi.';
+        msg.textContent=saved
+          ? (local?'Chỉ lưu trên trình duyệt này. Chưa gửi được lên BXH chung.':'Đã lưu thành tích của '+name+' vào BXH chung.')
+          : 'Tên này đã có vòng bằng hoặc nhanh hơn, hoặc kết quả nằm ngoài Top 10.';
         next.focus();
       }catch{
-        msg.textContent='Không lưu được kết quả. Hãy kiểm tra quyền lưu dữ liệu.';
+        msg.textContent='Chưa xác nhận được kết quả trên BXH chung. Hãy thử lưu lại.';
         submit.disabled=false;
       }
     };
