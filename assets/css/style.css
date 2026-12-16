@@ -624,7 +624,9 @@ header .driveTools button:focus-visible{outline:2px solid #ffcd47;outline-offset
 #autoGas[aria-pressed=true] i{background:#55ffbd;box-shadow:0 0 7px #44ffbc}
 header .settingsPanel #inspectCar{display:flex;grid-column:1/-1;align-items:center;gap:8px;padding:0 9px;height:34px;border-radius:9px;box-shadow:none}
 .garageLink svg{width:18px;height:18px}
+body:not(.racing) .settingsPanel .raceSetting{display:none}
 .settingsPanel{max-height:calc(100svh - 80px);overflow:auto}
+.settingsPanel #raceRecover{grid-column:1/-1;justify-content:flex-start;height:33px;padding:0 9px;border-radius:10px;box-shadow:none;color:var(--race-text);background:var(--race-raised);border-color:var(--race-line)}
 body.cockpit.driving{--above-dash:35svh}
 @media(max-width:900px){body.driving header nav{display:none}}
 @media(max-width:540px){
@@ -657,7 +659,7 @@ body.driving #touch [data-k="s"]{margin-left:auto}
 body.driving.autoGas #touch [data-k="w"]{display:none}
 body.driving.autoGas #touch [data-k="s"]{
   background:#b72132;color:#fff;border:2px solid #ff918e;border-radius:15px;
-  height:54px;width:66px;box-shadow:0 4px 0 #670f24
+  height:54px;width:90px;box-shadow:0 4px 0 #670f24
 }
 body.driving.autoGas #touch [data-k="s"]:active{transform:translateY(3px);background:#89182a}
 @media(any-pointer:coarse){

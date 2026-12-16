@@ -912,10 +912,13 @@ async function createIsland(canvas, reportProgress, afterPaint) {
       race?0:impactStrength*.06*Math.sin(t*.035));
     const fast=race&&driving&&!inspect&&!reduced.matches;
     highSpeed=fast?T.MathUtils.lerp(highSpeed,T.MathUtils.smoothstep(state.velocity,200/3.6,trackTopSpeed),1-Math.exp(-dt*6)):0;
-    car.position.set(state.x,.075+(race?.height??0),-state.z);car.rotation.set(race?.pitch??0,-state.angle,0,"YXZ");
+    // The GP asphalt starts before the timing gate. Raise the tyres and their
+    // contact shadows together so the new surface doesn't clip through them.
+    const roadHeight=race?.height??.1*T.MathUtils.smoothstep(state.z,gpGate-50,gpGate-34);
+    car.position.set(state.x,.075+roadHeight,-state.z);car.rotation.set(race?.pitch??0,-state.angle,0,"YXZ");
     if(seated&&!cockpit)cockpit=createCockpit(T,gt3.model,car,scene);
     cockpit?.update(seated,state,t);
-    let fov=37;
+    let fov=37,near=.1;
     if(inspect){
       const distance=Math.max(6.15,6.9/aspect)*zoom,heading=orbit+Math.PI-state.angle;
       target.set(state.x,.80,-state.z);
@@ -929,6 +932,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
       target.set(.337*narrow-.07,-1.15-.54*narrow,14.8).applyMatrix4(local);
       // The car's transform already includes road grade.
       fov=T.MathUtils.clamp(2*Math.atan(1.015/aspect)*180/Math.PI,55,95);
+      near=.045;
     }else if(driving){
       // Ease the chase view behind the turn, keeping the horizon level.
       const portrait=T.MathUtils.clamp((1-aspect)/.5,0,1);
@@ -939,19 +943,20 @@ async function createIsland(canvas, reportProgress, afterPaint) {
       eye.set(state.x-Math.sin(follow)*distance,height,-state.z+Math.cos(follow)*distance);
       target.set(state.x+dx*3,.65,-state.z+dz*3);
       fov=50+6*portrait+8*rush+(7-2*portrait)*highSpeed;
+      near=chaseNearPlane(height,Math.hypot(target.x-eye.x,target.z-eye.z),fov);
     }else{
       const offset=mobile?Math.max(1.27,.67/aspect):1;
       fov=mobile?45:43;
       eye.set(5.4*offset,5.15*offset,8+7.7*offset);
       target.set(mobile?-1.64:-2.15,mobile?2.85:2.15,mobile?7.4:5.6);
     }
-    if(race&&!seated){
+    if(roadHeight&&!seated){
       // Rotate the fixed chase rig along the local grade.
-      const pitch=race.pitch,axis=pitchAxis.set(Math.cos(state.angle),0,Math.sin(state.angle));
+      const pitch=race?.pitch??0,axis=pitchAxis.set(Math.cos(state.angle),0,Math.sin(state.angle));
       const base=carOrigin.set(state.x,0,-state.z);
       for(const v of [eye,target]){
         v.sub(base).applyAxisAngle(axis,pitch).add(base);
-        v.y+=race.height;
+        v.y+=roadHeight;
       }
     }
     const chase=driving&&!inspect;
@@ -959,8 +964,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     camera.position.lerp(eye,blend);view.lerp(target,blend);first=false;
     if(!race&&(inspect||driving))clearCameraSightline(camera.position,true);
     else for(const {leaves} of swayingTrees)leaves.visible=true;
-    // Clip foreground geometry behind the rear bumper instead of moving the camera.
-    camera.near=seated?.045:race ? 3.6 : chase?Math.hypot(eye.x-state.x,eye.z+state.z)-3.25:.1;
+    camera.near=near;
     camera.aspect=aspect;camera.fov+=(fov-camera.fov)*blend;
     if(inspect)camera.setViewOffset(width,height,mobile?0:-width*.13,mobile?height*.12:0,width,height);
     else if(camera.view?.enabled)camera.clearViewOffset();

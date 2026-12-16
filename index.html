@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="vi">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#08132e"><meta name="description" content="Lái chiếc Porsche 911 GT3 quanh hòn đảo nhỏ của Tran Thanh Tam để khám phá hồ sơ, dự án và kết nối."><link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg?v=373359989f4b"><link id="gt3Preload" rel="preload" as="script" href="assets/models/gt3.js?v=15b30ecb8863"><title>Tran Thanh Tam · Portfolio 3D</title><link rel="stylesheet" href="assets/fonts/fonts.css?v=832cdbcaf1f7"><link rel="stylesheet" href="assets/css/style.css?v=36f8127e1644"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#08132e"><meta name="description" content="Lái chiếc Porsche 911 GT3 quanh hòn đảo nhỏ của Tran Thanh Tam để khám phá hồ sơ, dự án và kết nối."><link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg?v=373359989f4b"><link id="gt3Preload" rel="preload" as="script" href="assets/models/gt3.js?v=15b30ecb8863"><title>Tran Thanh Tam · Portfolio 3D</title><link rel="stylesheet" href="assets/fonts/fonts.css?v=832cdbcaf1f7"><link rel="stylesheet" href="assets/css/style.css?v=2ddc38da8413"></head>
 <body class="starting">
 <script src="assets/js/engine-audio.js?v=bee194e1a3a1"></script>
 <section id="launch" class="launch" aria-label="Chuẩn bị xe">
@@ -40,9 +40,14 @@
   <div class="settingsPanel">
     <label for="graphics">Độ phân giải</label>
     <select id="graphics"><option value="auto">Tự động</option><option value="high">Sắc nét</option><option value="eco">Tiết kiệm</option></select>
+    <label class="raceSetting" for="cornerAssist">Ga tự động khi vào cua</label>
+    <select class="raceSetting" id="cornerAssist"><option value="off">Giữ ga</option><option value="lift">Nhả ga</option><option value="brake">Hỗ trợ phanh</option></select>
+    <label class="raceSetting" for="steeringAssist">Hỗ trợ đánh lái</label>
+    <select class="raceSetting" id="steeringAssist"><option value="on">Bật</option><option value="off">Tắt</option></select>
     <span id="audioLabel">Âm thanh</span>
     <button type="button" id="audio" role="switch" aria-checked="true" aria-labelledby="audioLabel"><span id="audioState">Bật</span></button>
     <button type="button" id="inspectCar" class="garageLink" aria-label="Xem xe" title="Xem xe" aria-controls="garage" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.75"/></svg> Xem xe</button>
+    <button type="button" class="raceSetting" id="raceRecover" aria-keyshortcuts="R">Trở lại giữa đường (R)</button>
     <button type="button" id="respawn">Về vạch xuất phát</button>
   </div>
 </details></div></header>
@@ -60,7 +65,7 @@
   </details>
   <div class="gpRecords"><span id="lapBest"></span><span id="lapLast"></span></div>
   <div class="gpActions"><button id="raceReset">Đua lại</button><button id="raceExit">Rời sân</button><button id="mapMode" aria-label="Chuyển kiểu bản đồ đua" title="Chuyển kiểu bản đồ (M)">Bản đồ</button></div>
-  <button id="racingLine" type="button" aria-pressed="false" aria-keyshortcuts="L" title="Đường đua lý tưởng (L) · Xanh: tăng ga · Vàng: nhả ga · Đỏ: phanh">
+  <button id="racingLine" type="button" aria-pressed="false" aria-keyshortcuts="L" title="L · Toàn tuyến / Chỉ vùng phanh / Tắt">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h16" stroke="#42ef98"/><path d="M6 13h12" stroke="#ffd556"/><path d="M10 6h8" stroke="#ff535d"/></svg>
     Racing Line <kbd>L</kbd><span>Tắt</span>
   </button>
@@ -106,4 +111,4 @@
 <script defer src="assets/js/gp-timing.js?v=e245e96830a5"></script>
 <script defer src="assets/js/road-navigation.js?v=e6736c4aeae5"></script>
 <script defer src="assets/js/cockpit.js?v=4e7102db8225"></script>
-<script async id="threeRuntime" src="assets/vendor/three/three.min.js?v=bf525fb5a662" onerror="this.dataset.failed=1"></script><script defer src="assets/js/scene.js?v=cea5f612f360"></script><script defer src="assets/js/circuit.js?v=701857d01451"></script><script defer src="assets/js/playground.js?v=17be8de8cb28"></script><script defer src="assets/models/triplet.js?v=e6e2af38bf42"></script><script defer src="assets/js/racing-livery.js?v=e5fbd04768cd"></script><script defer src="assets/js/gt3-trim.js?v=4c7982720aa5"></script><script defer src="assets/js/weather.js?v=4f728a335a56"></script><script defer src="assets/js/coastal-expansion.js?v=4b0330955f7a"></script><script defer src="assets/js/coastal-grass.js?v=a5d53cfd8288"></script><script defer src="assets/js/mobile-drive.js?v=05de129dc03f"></script><script defer src="assets/js/island-interactions.js?v=80116fd5d0b9"></script><script defer src="assets/js/island-letters.js?v=81eb9eec639f"></script><script defer src="assets/js/island.js?v=2db881b1d35c"></script><script defer src="assets/js/atlas.js?v=eca1a8174b72"></script><script defer src="assets/js/app.js?v=f1a40a0d3120"></script></body></html>
+<script async id="threeRuntime" src="assets/vendor/three/three.min.js?v=bf525fb5a662" onerror="this.dataset.failed=1"></script><script defer src="assets/js/scene.js?v=40ce3a386031"></script><script defer src="assets/js/circuit.js?v=4fb9242e9137"></script><script defer src="assets/js/playground.js?v=17be8de8cb28"></script><script defer src="assets/models/triplet.js?v=e6e2af38bf42"></script><script defer src="assets/js/racing-livery.js?v=e5fbd04768cd"></script><script defer src="assets/js/gt3-trim.js?v=4c7982720aa5"></script><script defer src="assets/js/weather.js?v=4f728a335a56"></script><script defer src="assets/js/coastal-expansion.js?v=4b0330955f7a"></script><script defer src="assets/js/coastal-grass.js?v=a5d53cfd8288"></script><script defer src="assets/js/mobile-drive.js?v=05de129dc03f"></script><script defer src="assets/js/island-interactions.js?v=80116fd5d0b9"></script><script defer src="assets/js/island-letters.js?v=81eb9eec639f"></script><script defer src="assets/js/island.js?v=ed69b9ed30d1"></script><script defer src="assets/js/atlas.js?v=8439c3fd4d17"></script><script defer src="assets/js/app.js?v=c7ea21568808"></script></body></html>

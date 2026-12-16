@@ -14,9 +14,15 @@ Từ vạch xuất phát bên dòng chữ TRIPLET, con đường dẫn qua sân 
 
 Nhấn **C** hoặc nút camera để đổi giữa góc nhìn sau xe và ghế lái. Camera ghế trái dùng nội thất 3D của mẫu 911 GT3 (992). Vô lăng xoay theo bánh trước. Gương giữa và gương bên dùng chung một camera phía sau, với tần số mục tiêu khi chạy là 30 Hz ở chế độ Tự động, 60 Hz ở Sắc nét và 20 Hz ở Tiết kiệm hoặc khi Tự động giảm hiệu ứng. Trình duyệt ghi nhớ góc nhìn. Vào **Cài đặt → Xem xe** để ngắm xe từ bên ngoài.
 
-**Ga tự động** chỉ có trong trường đua. Nhấn **G** hoặc bấm nút Ga tự động để bật hoặc tắt. Giữ **↓** hoặc **S** để phanh, thả ra để tăng tốc. Trên điện thoại, giữ nút **Phanh**. Tắt ga tự động trước khi lùi. Rời sân sẽ tắt ga tự động.
+**Ga tự động** chỉ có trong trường đua. Nhấn **G** hoặc bấm nút Ga tự động để bật hoặc tắt. Khi chạy nhanh, xe tự nhả bớt ga lúc đánh lái và tăng ga lại khi trả lái. Giữ **↓**, **S** hoặc nút **Phanh / Lùi** trên điện thoại để phanh. Giữ tiếp khi xe dừng để lùi, thả ra để xe tự chạy tới. Rời sân sẽ tắt ga tự động.
 
-Trong lúc đua, nhấn **L** hoặc bấm **Racing Line** để bật hoặc tắt dải vạch gợi ý trên mặt đường. Vạch xanh gợi ý tăng ga, vàng nhả ga và đỏ phanh. Màu thay đổi theo tốc độ xe và độ cong của đường. Trình duyệt ghi nhớ lựa chọn này.
+Trong lúc đua, nhấn **L** hoặc bấm **Racing Line** để chuyển giữa toàn tuyến, chỉ vùng phanh và tắt. Vạch xanh gợi ý tăng ga, vàng nhả ga và đỏ phanh. Màu thay đổi theo tốc độ xe và độ cong của đường.
+
+Trong **Cài đặt** của trường đua, mục **Ga tự động khi vào cua** có ba mức. **Giữ ga** là mặc định, xe chỉ mất nhẹ tốc độ lúc bắt đầu đánh lái và vẫn kéo khi giữ cua rộng. **Nhả ga** giảm ga trước cua theo tốc độ gợi ý. **Hỗ trợ phanh** còn tự phanh khi xe vào cua quá nhanh. Giữ **W** hoặc **↑** để tạm bỏ qua hỗ trợ trước cua. Các mức này vẫn hoạt động khi ẩn vạch gợi ý.
+
+Tắt **Hỗ trợ đánh lái** nếu muốn tự kiểm soát toàn bộ góc lái trong cua. Trình duyệt ghi nhớ các lựa chọn hỗ trợ và vạch gợi ý.
+
+Nếu xe bị kẹt hoặc quay ngược hướng, nhấn **R** hoặc chọn **Cài đặt → Trở lại giữa đường**. Xe dừng ở giữa đường ngay tại đoạn hiện tại, hướng theo chiều đua. Đồng hồ vẫn chạy và các chặng đã qua được giữ nguyên. Nếu đang giữ **W** hoặc **↑** khi nhấn **R**, xe sẽ tăng tốc lại ngay. Chọn **Đua lại** để bắt đầu lại từ vạch xuất phát.
 
 ## Công nghệ
 

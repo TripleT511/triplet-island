@@ -263,8 +263,13 @@ function minimapProjection(heading,scale){
 function islandMapData(route){
  const point=minimapProjection(state.angle,7);
  if(!miniRoads){
-   miniRoads=getRoadNetwork().routes.slice();
-   miniRoads.push(getGPLandscape(window.THREE).rows.filter(p=>p.z>gpGrid-320&&p.z<gpGrid-160&&Math.abs(p.x)<45));
+   // Draw the shared straight once. Keep the island navigation graph intact.
+   const merge=gpGate-24;
+   miniRoads=getRoadNetwork().routes.map((road,i)=>islandRoads[i]===headlandLink?
+     [...road.filter(p=>p.z<merge),{x:0,z:merge}]:road);
+   const entry=getGPLandscape(window.THREE).rows.filter(p=>p.z>gpGrid-320&&p.z<gpGrid-160&&Math.abs(p.x)<45);
+   const join=entry.findIndex(p=>p.z>=merge);
+   miniRoads.push([...entry.slice(0,join),{x:0,z:merge},...entry.slice(join).map(p=>({x:0,z:p.z}))]);
  }
  // Split at the edge of the visible neighbourhood to avoid false shortcuts.
  const roads=[];

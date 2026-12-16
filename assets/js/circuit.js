@@ -144,8 +144,8 @@ function gpLineOffsets(rows,step){
   return side;
 }
 
-function createRacingLine(T,rows,step,offset){
-  const n=rows.length,points=[],positions=[],uvs=[],indices=[],limits=[];
+function planRacingLine(T,rows,step,offset){
+  const n=rows.length,points=[];
   const speeds=new Float32Array(n);
   const lateral=gpLineOffsets(rows,step);
   // Tight hairpins can make adjacent road normals cross. Smooth the path
@@ -182,6 +182,10 @@ function createRacingLine(T,rows,step,offset){
     const distance=points[j].distanceTo(points[k]);
     speeds[j]=Math.min(speeds[j],Math.sqrt(speeds[k]**2+2*29*distance));
   }
+  return {points,speeds};
+}
+function createRacingLine(T,{points,speeds},step){
+  const n=points.length,positions=[],uvs=[],indices=[],limits=[];
   const repeats=Math.round(n*step/2.4);
   for(let i=0;i<=n;i++){
     const j=i%n;
@@ -202,7 +206,7 @@ function createRacingLine(T,rows,step,offset){
   geometry.setAttribute('targetSpeed',new T.Float32BufferAttribute(limits,1));
   geometry.setIndex(indices);
   const material=new T.ShaderMaterial({
-    uniforms:{speed:{value:0},topSpeed:{value:trackTopSpeed}},
+    uniforms:{speed:{value:0},topSpeed:{value:trackTopSpeed},brakingOnly:{value:false}},
     transparent:true,depthWrite:false,side:T.DoubleSide,
     vertexShader:`attribute float targetSpeed;
       varying float limit,depth;
@@ -213,6 +217,7 @@ function createRacingLine(T,rows,step,offset){
         gl_Position=projectionMatrix*eye;
       }`,
     fragmentShader:`uniform float speed,topSpeed;
+      uniform bool brakingOnly;
       varying float limit,depth;
       varying vec2 v;
       void main(){
@@ -228,7 +233,8 @@ function createRacingLine(T,rows,step,offset){
         float excess=speed-limit;
         float lift=caution*smoothstep(-12.,-4.,excess);
         vec3 color=mix(vec3(.15,.94,.49),vec3(1.,.8,.13),lift);
-        float brake=mix(smoothstep(-3.,1.,excess),smoothstep(5.,8.,excess),smoothstep(topSpeed-12.,topSpeed,speed));
+        float brake=smoothstep(-3.,1.,excess);
+        if(brakingOnly)fade*=caution*brake;
         color=mix(color,vec3(1.,.13,.16),caution*brake);
         gl_FragColor=vec4(color,fade*tile*edge*(.40+.12*lift+.10*caution*brake));
       }`
@@ -560,16 +566,33 @@ function createCircuit(T,scene,asphalt,turf){
   const mapPoint=(x,z)=>[128+x*.113,84-(z-gpGrid)*.113];
   const overview=rows.map(p=>mapPoint(p.x,p.z));
   const outline=overview.filter((_,i)=>i%5===0);outline.push(overview[0]);
-  let showLap=false,racingLine=null;
+  let showLap=false,racingLine=null,plan=null,segmentT=0;
+  function getPlan(){
+    return plan??=planRacingLine(T,rows,step,offset);
+  }
   const course={
     root,length,floodlights,height:0,pitch:0,
-    setRacingLine(enabled){
+    // Signed pedal demand, never a reverse command. Preview a fraction of a
+    // second along the braking curve and interpolate between track samples.
+    cornerPedal(mode){
+      const v=state.velocity,p=row(index);
+      if(mode==='off'||v<5||p.dx*Math.sin(state.angle)+p.dz*Math.cos(state.angle)<.5)return 1;
+      const {speeds}=getPlan();
+      const ahead=index+segmentT+v*.12/step,i=Math.floor(ahead);
+      const limit=T.MathUtils.lerp(speeds[i%n],speeds[(i+1)%n],ahead-i);
+      if(limit>=trackTopSpeed-.05)return 1;
+      const margin=limit-v;
+      if(margin>0)return T.MathUtils.smoothstep(margin,0,6);
+      return mode==='brake'?-T.MathUtils.smoothstep(-margin,0,5):0;
+    },
+    setRacingLine(enabled,brakingOnly=false){
       if(enabled&&!racingLine){
-        racingLine=createRacingLine(T,rows,step,offset);
+        racingLine=createRacingLine(T,getPlan(),step);
         root.add(racingLine);
       }
       if(racingLine){
         racingLine.visible=enabled;
+        racingLine.material.uniforms.brakingOnly.value=brakingOnly;
         racingLine.material.uniforms.speed.value=Math.abs(state.velocity);
       }
     },
@@ -586,15 +609,23 @@ function createCircuit(T,scene,asphalt,turf){
       if(atGrid){course.reset();return}
       index=n-Math.round((gpGrid-gpGate)/step);
       const pos=locate(state.x,state.z);
-      index=pos.i;course.height=pos.y;course.pitch=0;
+      index=pos.i;segmentT=pos.t;course.height=pos.y;course.pitch=0;
       contact=false;mapDirection=1;started=null;lap=1;sector=last=0;clock(performance.now());
     },
     reset(){
       window.gpTiming?.cancel();
-      index=n-Math.round(22/step);
+      index=n-Math.round(22/step);segmentT=0;
       const p=row(index);
       setCarPosition(p.x,p.z,Math.atan2(p.dx,p.dz));
       course.height=p.y;course.pitch=0;contact=false;mapDirection=1;started=null;lap=1;sector=last=0;clock(performance.now());
+    },
+    recover(){
+      // Project onto this segment without advancing past a timing gate.
+      const p=row(index),q=row(index+1);
+      const at=key=>T.MathUtils.lerp(p[key],q[key],segmentT);
+      setCarPosition(at('x'),at('z'),Math.atan2(at('dx'),at('dz')),true);
+      course.height=at('y');course.pitch=Math.atan(at('slope'));
+      contact=false;mapDirection=1;
     },
     steeringInput(turn){
       // Limit excess lock only while the driver is steering into a bend.
@@ -653,11 +684,13 @@ function createCircuit(T,scene,asphalt,turf){
           if(impact>3)playImpact(impact,'solid');
           state.velocity*=1-.85*incidence;
         }
-        state.velocity*=Math.exp(-dt*(1.4+24*incidence**2));
-        contact=true;
+        if(outward>0){
+          state.velocity*=Math.exp(-dt*(1.4+24*incidence**2));
+          contact=true;
+        }
       }else{
+        // Contact hysteresis suppresses repeated impact sounds, not acceleration.
         if(edge<limit-.12)contact=false;
-        if(edge>6.5)state.velocity*=Math.exp(-Math.hypot(dx,dz)*.04);
       }
       const now=performance.now();
       const forward=state.velocity>0&&Math.cos(state.angle-pos.angle)>0;
@@ -679,7 +712,7 @@ function createCircuit(T,scene,asphalt,turf){
           sector++;window.gpTiming?.split(sector);
         }
       }
-      index=pos.i;
+      index=pos.i;segmentT=pos.t;
       course.height=pos.y;
       course.pitch+=(Math.atan(pos.slope*Math.cos(state.angle-pos.angle))-course.pitch)*(1-Math.exp(-dt*18));
       const travel=Math.hypot(x-state.x,z-state.z)*Math.sign(state.velocity);

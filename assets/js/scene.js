@@ -1,5 +1,5 @@
 const idleRPM=1080, redlineRPM=8950;
-const state={x:0,z:-8,angle:0,velocity:0,steer:0,rpm:idleRPM,gear:1,shift:0,load:0,throttle:0,brake:false};
+const state={x:0,z:-8,angle:0,velocity:0,steer:0,turnIn:0,brakePressure:0,rpm:idleRPM,gear:1,shift:0,load:0,throttle:0,brake:false};
 // Keep the back straight high enough above the island approach for the chase camera.
 const gpGate=260,gpGrid=gpGate+240;
 const islandOutline=[
@@ -88,6 +88,14 @@ function insideShore(x,z,margin=0){
 // Arcade gearing: short island straights and longer, uninterrupted GP pulls.
 const gearRatios=[1030,505,310,228,187];
 const trackGears=[515,305,210,157,123,99,86];
+// The lower edge of the chase camera must stay above the local road plane.
+// Leave room for kerbs and changes in grade as the field of view widens.
+function chaseNearPlane(height,reach,fov){
+ const drop=height-.65;
+ const depth=Math.hypot(reach,drop);
+ const downward=(drop+reach*Math.tan(fov*Math.PI/360))/depth;
+ return Math.min(3.6,(height-.5)/downward);
+}
 function steeringRate(velocity,steer,onTrack){
  const speed=Math.abs(velocity);
  if(!onTrack)return steer*2.35*Math.tanh(velocity*.75)/(1+Math.max(0,speed-8)*.051);
@@ -97,6 +105,8 @@ function steeringRate(velocity,steer,onTrack){
 }
 function updateSteering(dt,turn,onTrack){
  const speed=Math.abs(state.velocity);
+ const previous=Math.abs(state.steer);
+ state.turnIn=0;
  if(!onTrack){
    // Start gently near centre, then build lock for sustained turns.
    const response=turn===0?15:turn*state.steer<0?13:
@@ -116,24 +126,31 @@ function updateSteering(dt,turn,onTrack){
  const ramp=.78+.58*Math.min(1,Math.abs(state.steer)*1.5);
  const change=dt*(centering?14:ramp/lockTime);
  state.steer+=Math.max(-change,Math.min(change,turn-state.steer));
+ // Only entering a turn scrubs speed. Holding the same angle adds no new input.
+ state.turnIn=Math.max(0,Math.min(.4,Math.abs(state.steer))-previous);
 }
 function frontWheelAngle(steer,speed){
  return steer*.49/(1+Math.abs(speed)*.047);
 }
 function drivePedals(auto,up,down,touch,braking){
  if(auto){
-   // The dedicated brake button and the down key share the same input.
-   const brake=down;
-   return {gas:brake?0:1,reverse:0,brake};
+   // Opposing drive input brakes first, then engages the requested direction.
+   return {gas:down?0:1,reverse:Number(down),brake:false,auto:true};
  }
  const gas=Math.max(Number(up),touch),reverse=Math.max(Number(down),-touch);
  return {gas,reverse,brake:braking&&!gas&&!reverse};
 }
-function updatePowertrain(dt,throttle,reverse,braking=false){
+function updatePowertrain(dt,throttle,reverse,braking=false,auto=false,pedal=1){
  const ratios=race?trackGears:gearRatios;
  if(throttle&&reverse)throttle=reverse=false;
  const speed=Math.abs(state.velocity);
- state.brake=braking||(throttle&&state.velocity<-.4)||(reverse&&state.velocity>.4);
+ const cornering=auto&&throttle&&state.velocity>0;
+ const turnLoad=cornering?Math.min(1,Math.max(0,(speed-8)/20)):0;
+ const scrub=pedal>0?turnLoad*state.turnIn*5.3:0;
+ state.turnIn=0;
+ throttle*=Math.max(0,pedal)*(1-.24*turnLoad*Math.abs(state.steer));
+ state.brake=!!(braking||(throttle&&state.velocity<-.4)||(reverse&&state.velocity>.4)||pedal<0);
+ state.brakePressure=state.brake?(pedal<0?-pedal:1):0;
  const pulling=(throttle||reverse)&&!state.brake;
  state.throttle=pulling?Math.max(throttle,reverse):0;
  const forward=state.velocity>=0&&(throttle||!reverse);
@@ -152,16 +169,15 @@ function updatePowertrain(dt,throttle,reverse,braking=false){
  const targetRPM=Math.min(redlineRPM,idleRPM+speed*(forward?ratios[state.gear-1]:1020)
    +(underLoad?2250*Math.exp(-speed*.32):0));
  state.rpm+=(targetRPM-state.rpm)*(1-Math.exp(-dt*(state.shift?28:underLoad?17:9)));
- state.load+=((underLoad?1:0)-state.load)*(1-Math.exp(-dt*(state.shift?28:15)));
+ state.load+=((underLoad?state.throttle:0)-state.load)*(1-Math.exp(-dt*(state.shift?28:15)));
  const limit=race?trackTopSpeed:topSpeed;
  const fraction=speed/limit;
- // Keep some torque through shifts. Long steering inputs bleed speed in a
- // tight turn without penalising small course corrections on a straight.
+ // Keep some torque through shifts.
  const power=(race?20:12.5)*(1-.44*fraction*fraction)*(state.shift>0 ? .62 : 1);
- const drive=state.brake?-Math.sign(state.velocity)*(race?45:24):power*throttle-8.4*reverse;
- const cornerDrag=Math.max(0,speed-(race?19:10))*state.steer**2*(race ? .68 : .88);
+ const drive=state.brake?-Math.sign(state.velocity)*(race?45:24)*state.brakePressure:power*throttle-8.4*reverse;
+ const cornerDrag=Math.max(0,speed-(race?19:10))*state.steer**2*(race ? .35 : .88);
  const drag=(pulling ? .6 : 2.3)+fraction*(race?3:2)+fraction*fraction*2.5+cornerDrag;
- const next=state.velocity+drive*dt;
+ const next=state.velocity+drive*dt-scrub;
  state.velocity=state.brake&&Math.sign(next)!==Math.sign(state.velocity)?0:
    Math.min(limit,Math.max(-6,Math.sign(next)*Math.max(0,Math.abs(next)-drag*dt)));
 }

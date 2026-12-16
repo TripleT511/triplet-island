@@ -134,6 +134,20 @@ for(let i=-14;i<=count+2;i++){
   const t=(i+count)%count/count,p=curve.getPointAt(t),v=curve.getTangentAt(t);
   state.angle=Math.atan2(v.x,v.z);
   course.move(p.x,p.z);
+  if(i===Math.round(count*.46)||i===count-2){
+    course.clock(performance.now());
+    const progress=labels.lapInfo.textContent;
+    const angle=state.angle;
+    course.move(p.x+5*Math.cos(angle),p.z-5*Math.sin(angle));
+    state.angle+=Math.PI;
+    course.recover();
+    course.clock(performance.now());
+    assert.equal(labels.lapInfo.textContent,progress);
+    assert(Math.hypot(state.x-p.x,state.z-p.z)<.25,'Recovery skipped along the track');
+    assert(Math.cos(state.angle-angle)>.99&&Math.abs(course.height-p.y)<.05);
+    assert.equal(state.velocity,0);
+    state.velocity=25;
+  }
 }
 course.clock(performance.now());
 assert.match(labels.lapInfo.textContent,/VÒNG 2/);
@@ -143,6 +157,22 @@ const overview=course.mapData(()=>()=>[0,0]);
 assert.equal(overview.labels.length,2);
 for(const [x,y] of overview.roads[0])assert(x>0&&x<240&&y>0&&y<180);
 assert(overview.flag[1]>70&&overview.flag[1]<100);
+// Project the actual bottom corners, including the wider high-speed field of view.
+for(const aspect of [.5,.8,16/9,21/9])for(const rush of [0,.5,1])for(const boost of [0,1]){
+  const portrait=T.MathUtils.clamp((1-aspect)/.5,0,1);
+  const height=3.25+1.05*portrait-.32*rush,reach=10.4+1.8*portrait;
+  const fov=50+6*portrait+8*rush+(7-2*portrait)*boost;
+  const camera=new T.PerspectiveCamera(fov,aspect,context.chaseNearPlane(height,reach,fov),200);
+  camera.position.set(0,height,reach);
+  camera.lookAt(0,.65,0);
+  camera.updateMatrixWorld();
+  for(const x of [-1,1]){
+    const edge=new T.Vector3(x,-1,-1).unproject(camera);
+    assert(edge.y>.45,'Bottom of the frame cuts through the road');
+  }
+}
+console.log('Chase camera road clearance passed.');
+
 // Check full-throttle pulls and braking across common frame rates.
 for(const onTrack of [false,true]){
   vm.runInContext('race='+(onTrack?'{}':'null'),context);
@@ -179,6 +209,15 @@ assert(atlas.w>atlas.h);
 assert(atlas.point([0,gate])[1]<atlas.point([0,0])[1]);
 for(const {x,y} of atlas.markers)assert(x>0&&x<atlas.w&&y>0&&y<atlas.h);
 const grid=vm.runInContext('gpGrid',context);
+for(const direction of [0,Math.PI]){
+  for(let z=gate-17;z<gate;z+=.5){
+    Object.assign(state,{x:0,z,angle:direction});
+    const mini=context.islandMapData(network.navigate(0,z,places.at(-1)));
+    const crossings=mini.roads.filter(line=>line.some((p,i)=>i&&
+      (p[1]>=139)!==(line[i-1][1]>=139)));
+    assert.equal(crossings.length,1,'Duplicate road at the GP merge, z='+z);
+  }
+}
 course.join(true);
 assert.ok(Math.abs(state.x)<.5&&grid-state.z>20&&grid-state.z<24);
 assert.equal(state.velocity,0);
@@ -277,7 +316,27 @@ course.move(state.x,state.z);
 assert.equal(line.material.uniforms.speed.value,60);
 course.setRacingLine(false);
 assert.equal(line.visible,false);
+course.reset();
+state.velocity=60;
+assert.equal(course.cornerPedal('brake'),1,'Unrestricted start straight');
+for(let i=0;i<Math.round(275*samples.length/course.length);i++){
+  const p=samples[i];
+  state.angle=Math.atan2(p.dx,p.dz);
+  course.move(p.x,p.z);
+}
+assert.equal(course.cornerPedal('off'),1);
+assert.equal(course.cornerPedal('lift'),0);
+assert(course.cornerPedal('brake')<0,'Overspeed in turn one, even with line hidden');
+assert.equal(line.visible,false);
+state.angle+=Math.PI;
+assert.equal(course.cornerPedal('brake'),1,'Do not follow a backwards speed profile');
+state.angle-=Math.PI;
+state.velocity=-5;
+assert.equal(course.cornerPedal('brake'),1,'Reverse unaffected');
+course.setRacingLine(true,true);
+assert.equal(line.material.uniforms.brakingOnly.value,true);
 course.setRacingLine(true);
+assert.equal(line.material.uniforms.brakingOnly.value,false);
 assert.equal(line.visible,true);
 assert.equal(course.root.children.filter(child=>child.name==='Racing Line').length,1);
 console.log('Racing line clearance, speed profile and toggle passed.');
@@ -292,6 +351,28 @@ for(let i=0;i<samples.length;i++){
 }
 vm.runInContext('race={}',context);
 const metres=course.length/samples.length;
+// Keep the same manual pedal command through impact and a shallow exit.
+for(const side of [-1,1]){
+  Object.assign(state,{x:0,z:gate,angle:0,velocity:45,gear:4,rpm:7200,steer:0,shift:0});
+  course.join();
+  for(let i=0;i<160;i++)course.move(state.x,state.z+.5);
+  state.x=side*7.31;state.angle=side*.3;
+  const p=context.drivePedals(false,true,false,0,false);
+  function accelerate(){
+    context.updatePowertrain(1/120,p.gas,p.reverse,p.brake);
+    advance(1/120);
+  }
+  accelerate();
+  const afterHit=state.velocity;
+  assert(afterHit<40,'Impact should still slow the car');
+  state.angle=-side*.03;
+  for(let i=0;i<120;i++){
+    const before=state.velocity;
+    accelerate();
+    assert(state.velocity>before,'Held gas lost acceleration when leaving the wall');
+  }
+  assert(state.velocity>afterHit+10&&Math.abs(state.x)<6.5);
+}
 function driveTurns(start,end,speed,offset,turnAt){
   course.reset();
   let i=Math.round(start/metres);
@@ -349,20 +430,46 @@ console.log('Barrier clearance, turn 1 and left-right chicane steering passed.')
   const pedals=context.drivePedals;
   Object.assign(state,{velocity:0,steer:0,gear:1,shift:0,rpm:1080,load:0});
   function hold(p,n){
-    for(let i=0;i<n;i++)context.updatePowertrain(1/120,p.gas,p.reverse,p.brake);
+    for(let i=0;i<n;i++)context.updatePowertrain(1/120,p.gas,p.reverse,p.brake,p.auto);
   }
   const auto=pedals(true,false,false,0,false);
   hold(auto,120);
   assert(state.velocity>10);
-  hold(pedals(true,true,true,1,false),240);
-  assert.equal(state.velocity,0,'Auto throttle must never reverse under braking');
+  const down=pedals(true,true,true,1,false);
+  hold(down,12);
+  assert(state.brake&&state.velocity>0&&!state.throttle,'Brake before reversing');
+  hold(down,180);
+  assert(state.velocity<0&&!state.brake,'Hold to reverse even with forward pressed');
   hold(pedals(true,false,false,0,true),60);
   assert(state.velocity>0,'Released touch must resume auto throttle');
   hold(pedals(true,false,true,0,false),180);
-  assert.equal(state.velocity,0);
+  assert(state.velocity<0,'Down alone must override auto throttle');
+  state.velocity=0;
   hold(pedals(false,false,true,0,false),60);
   assert(state.velocity<0,'Manual reverse remains available');
-  console.log('Auto throttle, brake priority, touch release and manual reverse passed.');
+
+  for(const kmh of [80,120,200,318])for(const direction of [-1,1]){
+    Object.assign(state,{velocity:kmh/3.6,steer:0,gear:4,shift:0,rpm:6000});
+    function steer(turn,ticks){
+      for(let i=0;i<ticks;i++){
+        context.updateSteering(1/120,turn,true);
+        hold(auto,1);
+      }
+    }
+    steer(direction,12);
+    const loss=kmh-state.velocity*3.6;
+    assert(loss>1.5&&loss<4.5,'100 ms tap at '+kmh+' lost '+loss+' km/h');
+    assert(!state.brake&&state.throttle<1);
+    steer(direction,48);
+    assert(!state.brake&&state.throttle>=.75,'Held steering should keep engine drive');
+    assert(kmh-state.velocity*3.6<kmh*.10,'Steering alone should not feel like braking');
+    steer(0,60);
+    assert.equal(state.throttle,1,'Straightening restores full throttle');
+    const straight=state.velocity;
+    steer(0,12);
+    assert(state.velocity>straight||state.velocity===trackLimit);
+  }
+  console.log('Auto throttle, reverse, steering speed loss and recovery passed.');
 }
 
 for(const [onTrack,kmh,min,max] of [[false,45,4,6],[true,100,1.8,2.3],[true,200,.8,1.15]]){

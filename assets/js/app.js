@@ -1,5 +1,9 @@
 const $=id=>document.getElementById(id);
-const pressed=new Set(),visited=new Set(),panel=$('panel');
+const pressed=new Map(),visited=new Set(),panel=$('panel');
+function held(action){
+ for(const input of pressed.values())if(input===action)return true;
+ return false;
+}
 const settings=$('settings'),graphics=$('graphics');
 function readPreference(name){
  try{return localStorage.getItem('triplet.'+name)}catch{return null}
@@ -221,10 +225,10 @@ let autoGas=false;
 function setAutoGas(on){
  autoGas=!!race&&on;
  document.body.classList.toggle('autoGas',autoGas);
- document.querySelector('#touch [data-k="s"]').textContent=autoGas?'Phanh':'Lùi';
+ document.querySelector('#touch [data-k="s"]').textContent=autoGas?'Phanh / Lùi':'Lùi';
  syncTouchHint();
  $('autoGas').setAttribute('aria-pressed',String(autoGas));
- $('autoGas').title=autoGas?'Tắt ga tự động (G) · Giữ ↓ hoặc S để phanh':'Bật ga tự động (G)';
+ $('autoGas').title=autoGas?'Tắt ga tự động (G) · Giữ ↓ hoặc S để phanh rồi lùi':'Bật ga tự động (G)';
 }
 $('autoGas').onclick=()=>setAutoGas(!autoGas);
 let cockpitEnabled=readPreference('camera')==='cockpit';
@@ -236,7 +240,7 @@ function syncCameraButton(){
  syncTouchHint();
 }
 function syncTouchHint(){
- $('touchHint').textContent=autoGas?'Giữ trái hoặc phải để lái · Giữ Phanh để giảm tốc':cockpitEnabled?'Giữ phía muốn đi · Giữ mép dưới để lùi':'Giữ phía muốn đi · Chạm giữ sau xe để lùi';
+ $('touchHint').textContent=autoGas?'Giữ trái hoặc phải để lái · Giữ Phanh / Lùi để phanh rồi lùi':cockpitEnabled?'Giữ phía muốn đi · Giữ mép dưới để lùi':'Giữ phía muốn đi · Chạm giữ sau xe để lùi';
 }
 function toggleCamera(){
  if(!driving||islandView?.inspecting)return;
@@ -320,17 +324,24 @@ function guideToGP(){
  if(panel.open)panel.close();
  begin();routeTarget=gpEntrance;minimap();
 }
-let racingLineEnabled=readPreference('racingLine')==='on';
+const cornerAssist=$('cornerAssist'),steeringAssist=$('steeringAssist');
+for(const control of [cornerAssist,steeringAssist]){
+ const saved=readPreference(control.id);
+ if([...control.options].some(option=>option.value===saved))control.value=saved;
+ control.onchange=()=>savePreference(control.id,control.value);
+}
+const lineModes=['off','on','brake'];
+let lineMode=Math.max(0,lineModes.indexOf(readPreference('racingLine')));
 function syncRacingLine(){
  const button=$('racingLine');
- button.setAttribute('aria-pressed',String(racingLineEnabled));
- button.querySelector('span').textContent=racingLineEnabled?'Bật':'Tắt';
- race.setRacingLine(racingLineEnabled);
+ button.setAttribute('aria-pressed',String(lineMode!==0));
+ button.querySelector('span').textContent=['Tắt','Bật','Phanh'][lineMode];
+ race.setRacingLine(lineMode!==0,lineMode===2);
 }
 function toggleRacingLine(){
  if(!race)return;
- racingLineEnabled=!racingLineEnabled;
- savePreference('racingLine',racingLineEnabled?'on':'off');
+ lineMode=(lineMode+1)%lineModes.length;
+ savePreference('racingLine',lineModes[lineMode]);
  syncRacingLine();
 }
 $('racingLine').onclick=toggleRacingLine;
@@ -361,6 +372,7 @@ $('raceEntry').onclick=guideToGP;
 $('raceExit').onclick=()=>exitRace();
 $('mapMode').onclick=()=>race?.toggleMap();
 $('raceReset').onclick=()=>race?.reset();
+$('raceRecover').onclick=()=>{settings.open=false;race?.recover()};
 function openArea(area){
  if(area.kind==='station'){station(area.index);return}
  if(area.kind==='contact'){openContact(area.index);return}
@@ -385,9 +397,9 @@ function updateNearbyArea(){
  if(target)$('areaName').textContent='Xem '+target.title;
 }
 areaButton.onclick=()=>{if(nearbyArea)openArea(nearbyArea)};
-function setCarPosition(x,z,angle){
- pressed.clear();
- Object.assign(state,{x,z,angle,velocity:0,steer:0,rpm:idleRPM,gear:1,shift:0,load:0,throttle:0,brake:false});
+function setCarPosition(x,z,angle,keepInput=false){
+ if(!keepInput)pressed.clear();
+ Object.assign(state,{x,z,angle,velocity:0,steer:0,turnIn:0,brakePressure:0,rpm:idleRPM,gear:1,shift:0,load:0,throttle:0,brake:false});
  impactStrength=impactCooldown=0;islandView?.snapCamera();dirty=true;
 }
 function reset(){setAutoGas(false);if(race){race.reset();return}restoreProps();islandView?.letters.reset();setCarPosition(0,-8,0);routeTarget=gpEntrance;driving=false;updateNearbyArea();document.body.classList.remove('driving')}
@@ -463,14 +475,16 @@ $('close').onclick=()=>panel.close();panel.onclick=e=>{if(e.target===panel){cons
 const aliases={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d'};
 function key(e,down){
  if(panel.open)return;
- const raw=e.key.toLowerCase(),k=aliases[raw]||raw;
- if(race&&down&&!e.repeat&&!settings.open&&!weatherMenu.open&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+ const raw=e.key.toLowerCase(),source=e.code||raw;
+ const k=aliases[raw]||(/^Key[WASD]$/.test(source)?source[3].toLowerCase():raw);
+ if(!down){pressed.delete(source);return}
+ if(race&&!e.repeat&&!settings.open&&!weatherMenu.open&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
    if(k==='escape'){exitRace();return}
-   if(k==='r'){race.reset();return}
+   if(k==='r'){e.preventDefault();race.recover();return}
    if(k==='l'){toggleRacingLine();return}
  }
  if(k==='e'||k==='m'||k==='c'||k==='g'){
-   if(!down||e.repeat||e.altKey||e.ctrlKey||e.metaKey||loading||weatherMenu.open||settings.open||panel.open||islandView?.inspecting)return;
+   if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||loading||weatherMenu.open||settings.open||panel.open||islandView?.inspecting)return;
    if(k==='e'&&nearbyArea){e.preventDefault();openArea(nearbyArea)}
    if(k==='m'){e.preventDefault();showRoute()}
    if(k==='g'&&race&&driving){e.preventDefault();setAutoGas(!autoGas)}
@@ -478,12 +492,14 @@ function key(e,down){
    return;
  }
  if(!['w','a','s','d'].includes(k))return;
- if(!down){pressed.delete(k);return}
  if(loading||weatherMenu.open||settings.open||panel.open||islandView?.inspecting)return;
- e.preventDefault();begin();pressed.add(k);
+ e.preventDefault();begin();pressed.set(source,k);
 }
 window.addEventListener('keydown',e=>key(e,true));window.addEventListener('keyup',e=>key(e,false));window.addEventListener('blur',()=>{setAutoGas(false);pressed.clear();state.velocity=0;dirty=true});
-document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{begin();b.setPointerCapture(e.pointerId);pressed.add(b.dataset.k)};b.onlostpointercapture=()=>pressed.delete(b.dataset.k)});
+document.querySelectorAll('[data-k]').forEach(b=>{
+ b.onpointerdown=e=>{begin();b.setPointerCapture(e.pointerId);pressed.set(e.pointerId,b.dataset.k)};
+ b.onlostpointercapture=e=>pressed.delete(e.pointerId);
+});
 function initAudio(explicit=false){
  try{
    const ac=resumeAudioContext(explicit);
@@ -573,15 +589,19 @@ function update(dt){
  if(driving&&!panel.open&&!islandView.inspecting){
  const oldVelocity=state.velocity,oldAngle=state.angle;
  const {throttle,steer,braking}=islandView.touchControls.sample(state.angle,state.velocity);
- const pedals=drivePedals(!!race&&autoGas,pressed.has('w'),pressed.has('s'),throttle,braking);
+ const forward=held('w');
+ const pedals=drivePedals(!!race&&autoGas,forward,held('s'),throttle,braking);
  const {gas,reverse}=pedals;
- const turn=Math.max(-1,Math.min(1,Number(pressed.has('d'))-Number(pressed.has('a'))+steer));
+ const assist=pedals.auto&&gas&&!forward?cornerAssist.value:'off';
+ const limitSteering=steeringAssist.value==='on';
+ const turn=Math.max(-1,Math.min(1,Number(held('d'))-Number(held('a'))+steer));
  // Bound the distance swept per contact test, including on slow mobile frames.
  const steps=Math.max(1,Math.ceil(dt*120));
  for(let step=0;step<steps;step++){
    const tick=dt/steps;
-   updateSteering(tick,race?race.steeringInput(turn):turn,!!race);
-   updatePowertrain(tick,gas,reverse,pedals.brake);
+   updateSteering(tick,race&&limitSteering?race.steeringInput(turn):turn,!!race);
+   const pedal=assist!=='off'&&race?race.cornerPedal(assist):1;
+   updatePowertrain(tick,gas,reverse,pedals.brake,pedals.auto,pedal);
    state.angle+=steeringRate(state.velocity,state.steer,!!race)*tick;
    const distanceStep=state.velocity*tick;
    const nx=state.x+Math.sin(state.angle)*distanceStep,nz=state.z+Math.cos(state.angle)*distanceStep;
@@ -623,7 +643,7 @@ function update(dt){
    shiftLeds.forEach((dot,i)=>dot.classList.toggle('lit',i<lit));
    shiftLights.classList.toggle('shiftNow',state.rpm>=8400);
    setMeter('gasMeter',state.throttle);
-   setMeter('brakeMeter',state.brake?1:0);
+   setMeter('brakeMeter',state.brakePressure);
    const distance=s=>(s.x-state.x)**2+(s.z-state.z)**2;
    const place=landmarks.find(s=>distance(s)<16**2);
    const next=stops.filter((s,i)=>!visited.has(i)).sort((a,b)=>distance(a)-distance(b))[0];
