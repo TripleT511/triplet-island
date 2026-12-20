@@ -5,3 +5,34 @@ Model license: Creative Commons Attribution 4.0 International — https://creati
 Adapted for TRIPLET ISLAND: optimized geometry, rotating red wheels with lettered tire sidewalls, gold calipers, lowered stance, smooth wide arches, front splitter, vent details, side skirts, rear diffuser, quad exhaust, rear lighting, a rear registration plate and a red-and-gold body livery with race number 95.
 Exterior reference: Lightning McQueen Porsche 911 GT3 RS by ion.fbx, https://sketchfab.com/3d-models/lightning-mcqueen-porsche-911-gt3-rs-a29b2b2d88d04ed2971aea315060e120
 The cockpit uses the original 992 interior with an articulated steering wheel, animated driver gloves, working instruments and rear-view mirrors.
+
+2026 Redbull RB22 — Dave Love SketchFab (Tyler_Dave)
+Original model and livery: https://sketchfab.com/3d-models/2026-redbull-rb22-0a3d24a58e0549d591a5a48c22eec383
+License: Creative Commons Attribution 4.0 International — https://creativecommons.org/licenses/by/4.0/
+The original GLB is embedded in rb22.js. In-game adaptations include vehicle orientation, articulated wheels and steering wheel, live telemetry, mirrors and rear lighting.
+rb22-lite.glb uses reduced-resolution textures for the Auto and Eco presets.
+The Oracle Red Bull Racing garage badge uses the Oracle and Red Bull decals from this model.
+
+2026 Mercedes W17 by Dave Love SketchFab (Tyler_Dave)
+https://sketchfab.com/3d-models/2026-mercedes-w17-b806f1e70aa343219e7158169549b97b
+Mercedes AMG GT3 Evo 2020 | www.vecarz.com by vecarz (heynic)
+https://sketchfab.com/3d-models/mercedes-amg-gt3-evo-2020-wwwvecarzcom-39e77243109f4e5cb7134b6f31c8f619
+Both models are licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+Adaptations include reduced-resolution textures, compression, vehicle orientation,
+animated wheels and steering, lighting, W17 instruments and mirrors, and AMG glazing.
+Engine audio is synthesized and is not an official recording.
+
+2026 Ferrari SF-26 — Dave Love SketchFab (Tyler_Dave)
+https://sketchfab.com/3d-models/2026-ferrari-sf-26-e5ca6cecdc42449283f4bed27360f2a7
+Model license: Creative Commons Attribution 4.0 International — https://creativecommons.org/licenses/by/4.0/
+Adaptations include reduced texture resolution, compression, wheel and steering
+animation, live cockpit instruments and mirrors, and lighting. The garage badge
+uses the shield decal in the supplied model. Engine audio is synthesized.
+
+Yas Marina Circuit Abu Dhabi 2021 layout — Dave Love SketchFab (Tyler_Dave)
+https://sketchfab.com/3d-models/yas-marina-circuit-abu-dhabi-2021-layout-c41b4e19912b4d79886bcd8d7d2536af
+Model license declared in the supplied file: Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+Adapted with reduced textures, compression, scene alignment and a custom
+driving route sampled from the source asphalt geometry.

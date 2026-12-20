@@ -28,8 +28,20 @@ try {
         $entry = json_decode($body, true);
         $name = $entry['name'] ?? null;
         $ms = $entry['ms'] ?? null;
+        $vehicle = $entry['vehicle'] ?? null;
+        $sectors = $entry['sectors'] ?? null;
+        if ($vehicle !== null && !in_array($vehicle, ['gt3', 'amg', 'rb22', 'w17', 'sf26'], true)) failRequest(422);
         if (!is_string($name) || !is_int($ms) || $ms < 5281 * 1000 * .91 / (318 / 3.6) || $ms > 9007199254740991) {
             failRequest(422);
+        }
+        if ($sectors !== null) {
+            if (!is_array($sectors) || array_keys($sectors) !== [0, 1, 2]) failRequest(422);
+            foreach ([1203, 2349, 1729] as $i => $distance) {
+                if (!is_int($sectors[$i]) || $sectors[$i] < floor($distance * 800 / (318 / 3.6)) || $sectors[$i] > $ms) {
+                    failRequest(422);
+                }
+            }
+            if (array_sum($sectors) !== $ms) failRequest(422);
         }
         $name = preg_replace('/ +/', ' ', trim($name));
         if (class_exists('Normalizer')) $name = Normalizer::normalize($name);
@@ -46,11 +58,19 @@ try {
         clearstatcache();
     }
     // Preserve scores from an existing deployment until the first new top-ten write.
-    $legacy = dirname(__DIR__, 2) . '/leaderboard/data/yas5281.json';
-    if (!is_file($legacy)) $legacy = dirname(__DIR__, 2) . '/gp-data/yas5281.json';
-    $source = is_file($file) ? $file : (is_file($legacy) ? $legacy : __DIR__ . '/seed.json');
-    $rows = json_decode(file_get_contents($source), true, 32, JSON_THROW_ON_ERROR);
-    if (!is_array($rows)) failRequest(503);
+    $root = dirname(__DIR__, 2);
+    $rows = [];
+    foreach ([$file, $root . '/leaderboard/data/yas5281.json', $root . '/gp-data/yas5281.json', __DIR__ . '/seed.json'] as $source) {
+        if (!is_file($source)) continue;
+        $raw = file_get_contents($source);
+        if ($raw === false) failRequest(503);
+        $raw = trim(preg_replace('/^\xEF\xBB\xBF/', '', $raw), " \t\r\n");
+        // An empty upload has no snapshot. An explicit [] is an intentional reset.
+        if ($raw === '') continue;
+        $rows = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
+        if ($raw[0] !== '[' || !is_array($rows)) failRequest(503);
+        break;
+    }
     if ($method === 'POST') {
         $best = [];
         foreach ($rows as $row) $best[mb_strtolower($row['name'], 'UTF-8')] = $row;
@@ -58,6 +78,8 @@ try {
         if (!isset($best[$key]) || $ms < $best[$key]['ms']) {
             unset($best[$key]);
             $best[$key] = ['name' => $name, 'ms' => $ms];
+            if ($vehicle !== null) $best[$key]['vehicle'] = $vehicle;
+            if ($sectors !== null) $best[$key]['sectors'] = $sectors;
             uasort($best, fn($a, $b) => $a['ms'] <=> $b['ms']);
             $best = array_slice($best, 0, 10, true);
             $rows = array_values($best);

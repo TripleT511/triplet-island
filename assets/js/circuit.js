@@ -1,4 +1,4 @@
-// Triplet GP. Coordinates use the island's +Z north convention.
+// Yas Marina uses local metres with the finish straight along +Z.
 let race=null;
 // Adapted from bacinger/f1-circuits, ae-2009 (MIT, see assets/yas-LICENSE.txt).
 const yasGPS=[
@@ -30,7 +30,7 @@ const yasGPS=[
   [54.602617,24.469181],[54.602606,24.469291],[54.602604,24.469423],[54.602628,24.469513],[54.602686,24.469578],
   [54.602758,24.469611],[54.602923,24.469638]
 ];
-const gpLength=5281,gpSectors=[1203,2349,1729];
+const gpGrid=0,gpLength=5281,gpSectors=[1203,2349,1729];
 const gpPeninsula=[[-1060,50],[-960,270],[-330,400],[400,370],[830,460],[955,220],[600,-210],
   [155,-458],[76,-436],[15,-386],[-80,-370],[-580,-180]].map(([x,z])=>[x,z+gpGrid]);
 function gpCurve(T){
@@ -45,14 +45,6 @@ function gpCurve(T){
   controls.forEach((p,i)=>{
     const q=controls[(i+1)%controls.length],count=Math.ceil(p.distanceTo(q)/10);
     for(let j=0;j<count;j++)points.push(p.clone().lerp(q,j/count));
-  });
-  // Give the island approach clearance below the back straight.
-  let distance=0;
-  points.forEach((p,i)=>{
-    if(i)distance+=Math.hypot(p.x-points[i-1].x,p.z-points[i-1].z);
-    const bridge=Math.max(0,1-Math.max(0,Math.abs(distance-2407)-25)/85);
-    p.y=.1+8*bridge*bridge*(3-2*bridge);
-    if(Math.abs(p.x)<3&&p.z>-270&&p.z<0)p.x=0;
   });
   // Filter at uniform distances before offsetting the kerbs and walls.
   // GPS knots can otherwise create a local radius smaller than the road width.
@@ -70,7 +62,10 @@ function gpCurve(T){
   const curve=new T.CatmullRomCurve3(smooth,true);
   curve.arcLengthDivisions=14008;
   const scale=gpLength/curve.getLength();
-  for(const p of smooth){p.multiplyScalar(scale);p.z+=gpGrid}
+  for(const p of smooth){
+    p.multiplyScalar(scale);
+    p.y=.14;
+  }
   curve.updateArcLengths();
   return curve;
 }
@@ -85,20 +80,22 @@ function getGPLandscape(T){
   const rows=Array.from({length:n},(_,i)=>{
     const p=curve.getPointAt(i/n),v=curve.getTangentAt(i/n);
     const scale=Math.hypot(v.x,v.z);
-    return {x:p.x,y:p.y,z:p.z,dx:v.x/scale,dz:v.z/scale,slope:v.y/scale};
+    // Turn 5 opens to a 20 m hairpin. Taper the entry and exit into the straights.
+    const widening=4*(1-T.MathUtils.smoothstep(Math.abs(i*step-1327),22,96));
+    return {x:p.x,y:p.y,z:p.z,dx:v.x/scale,dz:v.z/scale,slope:v.y/scale,widening};
   });
   const trees=[];
   // Sparse palms along the promenade and pit precinct.
   for(const m of [180,201,222,425,450,475,1120,1150,1180,2660,2690,2720,3910,3935,3960,4610,4635,4660]){
     const p=rows[Math.round(m/step)],r=19;
-    trees.push({x:p.x+p.dz*r,z:p.z-p.dx*r,h:7+rand(m)*3,tint:'#409778'});
+    trees.push({x:p.x+p.dz*r,z:p.z-p.dx*r,h:7+rand(m)*3});
   }
   return gpLandscape={length,n,step,rows,trees};
 }
 
 // Signed metres to the right of the centreline. Each group follows the
 // approach, apex and exit, with a shared transition through linked corners.
-function gpLineOffsets(rows,step){
+function gpLineOffsets(rows,step,modelRoad=false){
   const anchors=[
     [0,2],[160,4.1],[202,4.1],[272,-4.1],[350,4.1],
     [454,4.1],[521,-4],[590,-3.8],[727,4.1],[845,2.8],[953,-3.7],
@@ -114,6 +111,18 @@ function gpLineOffsets(rows,step){
   anchors.push([gpLength,anchors[0][1]]);
   let j=0;
   for(let i=0;i<n;i++){
+    if(modelRoad){
+      const turn=(from,to)=>{
+        const a=rows[(i+from+n)%n],b=rows[(i+to+n)%n];
+        return Math.atan2(a.dz*b.dx-a.dx*b.dz,a.dx*b.dx+a.dz*b.dz);
+      };
+      const near=turn(-8,8),before=turn(-31,-8),after=turn(8,31);
+      const inside=Math.min(3.6,3.6+rows[i].widening*.32);
+      const apex=Math.max(-1,Math.min(1,near/.35));
+      const entries=Math.max(-1,Math.min(1,(before+after)/.61));
+      side[i]=inside*apex-2.1*(1-Math.abs(apex))*entries;
+      continue;
+    }
     const m=i*step;
     while(anchors[j+1][0]<m)j++;
     const [start,a]=anchors[j],[end,b]=anchors[j+1];
@@ -144,19 +153,26 @@ function gpLineOffsets(rows,step){
   return side;
 }
 
-function planRacingLine(T,rows,step,offset){
+function planRacingLine(T,rows,step,offset,maxSpeed,modelRoad=false){
   const n=rows.length,points=[];
   const speeds=new Float32Array(n);
-  const lateral=gpLineOffsets(rows,step);
+  const lateral=gpLineOffsets(rows,step,modelRoad);
   // Tight hairpins can make adjacent road normals cross. Smooth the path
   // in world space before constructing its own left/right edges.
-  const raw=rows.map((p,i)=>new T.Vector3(...offset(p,lateral[i],.055)));
+  const raw=rows.map((p,i)=>new T.Vector3(...offset(p,lateral[i],modelRoad?.09:.055)));
   const weights=Array.from({length:17},(_,i)=>Math.exp(-((i-8)**2)/13));
   const sum=weights.reduce((total,w)=>total+w,0);
   for(let i=0;i<n;i++){
     const p=new T.Vector3();
     for(let k=-8;k<=8;k++)p.addScaledVector(raw[(i+k+n)%n],weights[k+8]/sum);
-    p.y=raw[i].y;
+    if(modelRoad){
+      const row=rows[i];
+      // Keep the entire stripe on the asphalt even where a tight bend or
+      // the separate pit road pulls the smoothed line across the edge.
+      const r=(p.x-row.x)*row.dz+(p.z+row.z)*row.dx;
+      const limit=Math.min(4.25,Math.max(.35,row.halfWidth-1.35));
+      p.set(...offset(row,T.MathUtils.clamp(r,-limit,limit),.14));
+    }else p.y=raw[i].y;
     points.push(p);
   }
   // Estimate corner speeds from the steering model, then carry braking
@@ -167,31 +183,35 @@ function planRacingLine(T,rows,step,offset){
     b.subVectors(points[(i+6)%n],points[i]);
     a.y=b.y=0;
     const curvature=2*a.angleTo(b)/(a.length()+b.length());
-    let lo=0,hi=trackTopSpeed;
+    let lo=0,hi=maxSpeed;
     for(let j=0;j<10;j++){
       const speed=(lo+hi)/2;
-      // Use a lateral acceleration budget as well as the car's steering limit.
-      const grip=19+.001*speed*speed;
-      if(speed*curvature>steeringRate(speed,.8,true)||speed*speed*curvature>grip)hi=speed;
+      // Use more of the available downforce in fast sweepers, retaining a steering reserve.
+      if(speed*curvature>steeringRate(speed,.8,true))hi=speed;
       else lo=speed;
     }
     speeds[i]=hi;
   }
+  const formula=isFormulaCar(state.vehicle);
+  const reserve=drivingAids.abs ? .8 : .68;
   for(let i=2*n-1;i>=0;i--){
     const j=i%n,k=(j+1)%n;
     const distance=points[j].distanceTo(points[k]);
-    speeds[j]=Math.min(speeds[j],Math.sqrt(speeds[k]**2+2*29*distance));
+    // Leave grip for turning as downforce falls. Use the slower end of
+    // each interval so the line never assumes high-speed braking at the apex.
+    const decel=Math.min(formula?31:24,reserve*trackBrakeRate(speeds[k]));
+    speeds[j]=Math.min(speeds[j],Math.sqrt(speeds[k]**2+2*decel*distance));
   }
-  return {points,speeds};
+  return {points,speeds,maxSpeed,modelRoad,car:trackCar(),vehicle:state.vehicle,abs:drivingAids.abs};
 }
-function createRacingLine(T,{points,speeds},step){
+function createRacingLine(T,{points,speeds,maxSpeed,modelRoad},step){
   const n=points.length,positions=[],uvs=[],indices=[],limits=[];
-  const repeats=Math.round(n*step/2.4);
+  const repeats=Math.round(n*step/3.7);
   for(let i=0;i<=n;i++){
     const j=i%n;
     const p=points[j],before=points[(j+n-1)%n],after=points[(j+1)%n];
     const dx=after.x-before.x,dz=after.z-before.z;
-    const width=.42/Math.hypot(dx,dz);
+    const width=(modelRoad?.55:.42)/Math.hypot(dx,dz);
     for(const edge of [-1,1]){
       positions.push(p.x-edge*dz*width,p.y,p.z+edge*dx*width);
       uvs.push(edge,repeats*i/n);
@@ -206,29 +226,35 @@ function createRacingLine(T,{points,speeds},step){
   geometry.setAttribute('targetSpeed',new T.Float32BufferAttribute(limits,1));
   geometry.setIndex(indices);
   const material=new T.ShaderMaterial({
-    uniforms:{speed:{value:0},topSpeed:{value:trackTopSpeed},brakingOnly:{value:false}},
+    uniforms:{speed:{value:0},topSpeed:{value:maxSpeed},brakingOnly:{value:false},
+      carDistance:{value:0},lapLength:{value:n*step},tiles:{value:repeats}},
     transparent:true,depthWrite:false,side:T.DoubleSide,
     vertexShader:`attribute float targetSpeed;
-      varying float limit,depth;
+      varying float limit;
       varying vec2 v;
       void main(){
         vec4 eye=modelViewMatrix*vec4(position,1.);
-        v=uv;limit=targetSpeed;depth=-eye.z;
+        v=uv;limit=targetSpeed;
         gl_Position=projectionMatrix*eye;
       }`,
     fragmentShader:`uniform float speed,topSpeed;
       uniform bool brakingOnly;
-      varying float limit,depth;
+      uniform float carDistance,lapLength,tiles;
+      varying float limit;
       varying vec2 v;
       void main(){
-        float fade=(.55+.45*smoothstep(4.,14.,depth))*(1.-smoothstep(72.,130.,depth));
+        // Track distance excludes nearby parallel straights and wraps at the finish.
+        float ahead=mod(v.y/tiles*lapLength-carDistance,lapLength);
+        float reach=60.+.75*speed;
+        float fade=smoothstep(3.,9.,ahead)*(1.-smoothstep(.68*reach,reach,ahead));
         // Blend distant gaps into the average coverage to avoid flicker at speed.
         float footprint=fwidth(v.y);
+        if(fade<=0.)discard;
         float aa=clamp(footprint*.5,.006,.11);
         float band=abs(fract(v.y)-.5);
-        float tile=1.-smoothstep(.38-aa,.38+aa,band);
-        tile=mix(tile,.76,smoothstep(.12,.48,footprint));
-        float edge=1.-smoothstep(.84,1.,abs(v.x));
+        float tile=1.-smoothstep(.235-aa,.235+aa,band);
+        tile=mix(tile,.47,smoothstep(.15,.52,footprint));
+        float edge=1.-smoothstep(.82,1.,abs(v.x)+.15*band);
         float caution=1.-smoothstep(topSpeed-1.5,topSpeed,limit);
         float excess=speed-limit;
         float lift=caution*smoothstep(-12.,-4.,excess);
@@ -236,7 +262,7 @@ function createRacingLine(T,{points,speeds},step){
         float brake=smoothstep(-3.,1.,excess);
         if(brakingOnly)fade*=caution*brake;
         color=mix(color,vec3(1.,.13,.16),caution*brake);
-        gl_FragColor=vec4(color,fade*tile*edge*(.40+.12*lift+.10*caution*brake));
+        gl_FragColor=vec4(color,fade*tile*edge*(.64+.1*lift+.12*caution*brake));
       }`
   });
   const mesh=new T.Mesh(geometry,material);
@@ -244,58 +270,80 @@ function createRacingLine(T,{points,speeds},step){
   return mesh;
 }
 
-function createCircuit(T,scene,asphalt,turf){
-  const root=new T.Group();
-  root.name='Triplet Grand Prix';
-  scene.add(root);
-  const {length,n,step,rows,trees}=getGPLandscape(T);
+// Model samples contain the GP centreline, elevation and asphalt half width.
+let yasModelLandscape;
+function getYasModelLandscape(T){
+  if(yasModelLandscape)return yasModelLandscape;
+  const {samples}=yasMarinaModel;
+  const curve=new T.CatmullRomCurve3(samples.map(([x,y,z])=>new T.Vector3(x,y,z)),true);
+  curve.arcLengthDivisions=8192;
+  const length=gpLength,n=Math.ceil(length/1.5),step=length/n;
+  const rows=Array.from({length:n},(_,i)=>{
+    const p=curve.getPointAt(i/n),v=curve.getTangentAt(i/n);
+    const direction=Math.hypot(v.x,v.z),sample=i/n*samples.length,at=Math.floor(sample);
+    const halfWidth=T.MathUtils.lerp(samples[at][3],samples[(at+1)%samples.length][3],sample-at);
+    const camber=T.MathUtils.lerp(samples[at][4]??0,samples[(at+1)%samples.length][4]??0,sample-at);
+    return {x:p.x,y:p.y,z:p.z,dx:v.x/direction,dz:v.z/direction,slope:v.y/direction,
+      widening:Math.max(5.1,halfWidth)-6,halfWidth,camber};
+  });
+  return yasModelLandscape={length,n,step,rows};
+}
+
+function buildProceduralCircuit(T,root,asphalt,{n,step,rows,trees}){
   const row=i=>rows[(i+n)%n];
   const at=m=>row(Math.round(m/step));
   const offset=(p,r,h=0)=>[p.x+p.dz*r,p.y+h,-p.z+p.dx*r];
   const groupMaterial=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.91});
-  const vertices=[],colors=[],road=[],uv=[];
-  function strip(p,q,a,b,h,k,color,endB=b){
-    const pts=[offset(p,a,h),offset(p,b,k),offset(q,a,h),offset(q,endB,k)];
-    const c=color?new T.Color(color):null;
-    for(const j of [0,1,2,2,1,3]){
-      if(c){vertices.push(...pts[j]);colors.push(c.r,c.g,c.b)}
-      else{road.push(...pts[j]);uv.push(pts[j][0],pts[j][2])}
+  const vertices=[],colors=[],road=[],uv=[],roadIndices=[],paintIndices=[];
+  const paintColors=new Map();
+  const edge=(p,r)=>r+Math.sign(r)*p.widening;
+  function strip(p,q,a,b,h,k,color){
+    const pts=[offset(p,edge(p,a),h),offset(p,edge(p,b),k),offset(q,edge(q,a),h),offset(q,edge(q,b),k)];
+    if(color&&!paintColors.has(color))paintColors.set(color,new T.Color(color));
+    const c=paintColors.get(color);
+    const base=(c?vertices.length:road.length)/3;
+    (c?paintIndices:roadIndices).push(base,base+1,base+2,base+2,base+1,base+3);
+    for(const point of pts){
+      if(c){vertices.push(...point);colors.push(c.r,c.g,c.b)}
+      else{road.push(...point);uv.push(point[0],point[2])}
     }
   }
-  const merge=(p,side)=>side<0&&p.x<24&&p.x>-6&&p.z>gpGrid-319&&p.z<gpGate+6;
-  // Signed curvature over a short window avoids alternating kerbs at inflections.
-  for(let i=0;i<n;i++){
-    const before=row(i-5),after=row(i+5);
-    row(i).bend=i>n-Math.ceil(31/step)?0:Math.atan2(before.dz*after.dx-before.dx*after.dz,before.dx*after.dx+before.dz*after.dz);
-  }
+  const racingAsphalt=asphalt.clone();
+  racingAsphalt.color.set('#7f838a');
   for(let i=0;i<n;i++){
     const p=row(i),q=row(i+1);
     strip(p,q,-5.8,5.8,0,0,null);
     for(const side of [-1,1]){
-      if(merge(p,side))continue;
       const apex=side*p.bend>.16;
-      const exit=i<n-Math.ceil(31/step)&&side*row(i-9).bend<-.30&&Math.abs(p.bend)<.22;
+      // The event notes extend the outside exit kerb at T9. This is paint
+      // and kerb geometry only, with the same centreline and wall limits.
+      const distance=i*step;
+      const turnNineExit=side>0&&distance>=3745&&distance<3800;
+      const exit=turnNineExit||(i<n-Math.ceil(31/step)&&side*row(i-9).bend<-.30&&Math.abs(p.bend)<.22);
       strip(p,q,side*5.8,side*6,0,0,'#f5f5f3');
       if(apex||exit){
         strip(p,q,side*6,side*7.08,0,.06,i%2?'#e32f44':'#fcfaf5');
         strip(p,q,side*7.08,side*7.25,.06,0,'#34373c');
       }else strip(p,q,side*6,side*7.25,0,0,'#52565c');
-      strip(p,q,side*7.25,side*9,0,0,'#14b7bd');
-      if(p.y<.15)strip(p,q,side*9,side*14,0,-.16,'#d0c3a6');
-      else strip(p,q,side*9,side*9,0,-.8,'#7c8792');
+      strip(p,q,side*7.25,side*8.82,0,0,apex||exit?'#29b9c6':'#10939f');
+      strip(p,q,side*8.82,side*9,0,0,'#e9f1f4');
+      strip(p,q,side*9,side*14,0,-.16,'#c5af8a');
+    }
+    // Separate short stretches so the camera can cull the rest of the lap.
+    if((i+1)%120===0||i===n-1){
+      surface(road,racingAsphalt,'uv',uv,2,roadIndices);
+      surface(vertices,groupMaterial,'color',colors,3,paintIndices);
+      road.length=uv.length=vertices.length=colors.length=roadIndices.length=paintIndices.length=0;
     }
   }
-  function surface(coords,mat,attribute,data,size){
+  function surface(coords,mat,attribute,data,size,indices){
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(coords,3));
     geo.setAttribute(attribute,new T.Float32BufferAttribute(data,size));
+    geo.setIndex(indices);
     geo.computeVertexNormals();
     const mesh=new T.Mesh(geo,mat);mesh.receiveShadow=true;root.add(mesh);
   }
-  const racingAsphalt=asphalt.clone();
-  racingAsphalt.color.set('#94979e');
-  surface(road,racingAsphalt,'uv',uv,2);
-  surface(vertices,groupMaterial,'color',colors,3);
 
   // Batch all solid scenery into a few draws, including kerb-side barriers.
   const cube=new T.BoxGeometry(),batches=new Map();
@@ -328,9 +376,10 @@ function createCircuit(T,scene,asphalt,turf){
   const terrain=new T.ExtrudeGeometry(ground,{depth:1.4,bevelEnabled:false});
   const grass=new T.Mesh(terrain,new T.MeshStandardMaterial({color:'#d9c9a5',roughness:1}));
   grass.rotation.x=-Math.PI/2;grass.position.y=-1.47;grass.receiveShadow=true;root.add(grass);
-  for(const x of [-18,18]){
-    block(x,3.6,-gpGrid+362+x*.46,2.4,7.2,17,'#abb4b8',-.43);
-  }
+  const sea=new T.Mesh(new T.PlaneGeometry(3600,2400),new T.MeshStandardMaterial({
+    color:'#176478',roughness:.58,metalness:.13
+  }));
+  sea.rotation.x=-Math.PI/2;sea.position.y=-1.38;root.add(sea);
   // Short motion trails follow the actual barrier tangents, clear of the driving line.
   const trail=new T.PlaneGeometry();
   const streaks=new T.ShaderMaterial({
@@ -354,19 +403,26 @@ function createCircuit(T,scene,asphalt,turf){
   for(let i=0;i<n;i+=2){
     const p=row(i),q=row(i+2);
     for(const s of [-1,1]){
-      if(merge(p,s)||merge(q,s))continue;
-      const a=offset(p,s*9),b=offset(q,s*9);
+      const wall=edge(p,s*9);
+      const a=offset(p,wall),b=offset(q,edge(q,s*9));
       block((a[0]+b[0])/2,(p.y+q.y)/2+.45,(a[2]+b[2])/2,.36,1.24,
         Math.hypot(a[0]-b[0],a[2]-b[2])+.15,i%16<8?'#05aaba':'#e6f1f5',Math.atan2(a[0]-b[0],a[2]-b[2]));
-      if(i%4===0)box(p,s*9,1.55,.1,2.4,.1,'#72777e');
+      if(i%4===0)box(p,wall,1.55,.1,2.4,.1,'#72777e');
+      if(i*step<230||i*step>gpLength-170){
+        const span=Math.hypot(a[0]-b[0],a[2]-b[2]);
+        const yaw=Math.atan2(a[0]-b[0],a[2]-b[2]);
+        for(const height of [1.5,2.04,2.65]){
+          block((a[0]+b[0])/2,(p.y+q.y)/2+height,(a[2]+b[2])/2,.04,.04,span+.06,'#7d8994',yaw);
+        }
+      }
       if(i%6===0&&Math.abs(p.bend)<.12){
-        block(...offset(p,s*8.62,.88),4.8,.21,1,'#fff',-Math.atan2(p.dx,p.dz)+Math.PI/2,trail);
+        block(...offset(p,edge(p,s*8.62),.88),4.8,.21,1,'#fff',-Math.atan2(p.dx,p.dz)+Math.PI/2,trail);
       }
       // Approach chevrons point into the bend, on the outside barrier.
       if(-s*row(i+6).bend>.32&&i%4===0){
         const yaw=-Math.atan2(p.dx,p.dz);
         for(const half of [-1,1]){
-          const [x,y,z]=offset(p,s*8.74,.52+half*.19);
+          const [x,y,z]=offset(p,edge(p,s*8.74),.52+half*.19);
           block(x,y,z,.07,.11,.75,'#f6f6f6',yaw,cube,-half*.55);
         }
       }
@@ -453,13 +509,6 @@ function createCircuit(T,scene,asphalt,turf){
     const p=at(-145+i*6);
     for(let j=0;j<11;j++){
       box(p,-14-j,j*.5,1.1,1,6.5,j%4?'#148bb6':'#ded9cf');
-      for(let k=0;k<4;k++){
-        const a=rand(87*i+7*j+k);
-        if(a<.18)continue;
-        const seat=at(-147+i*6+k*1.35);
-        box(seat,-14-j,j*.5+.92,.55,.85,.5,['#243553','#f3b929','#dce4e0','#df3832'][Math.floor(4*a)]);
-        box(seat,-14-j,j*.5+1.5,.36,.36,.36,'#dba781');
-      }
     }
     box(p,-24,5,.45,11,.45,'#333b46');
     box(p,-19,11,16,.55,6.8,'#e7eff7');
@@ -473,7 +522,7 @@ function createCircuit(T,scene,asphalt,turf){
   const start=row(0);
   for(const s of [-1,1])box(start,s*8.5,3.6,.45,7.2,.55,'#242738');
   box(start,0,6.8,17.5,2,.4,'#181c2c');
-  const title=gpEntrance.title.toUpperCase();
+  const title='YAS MARINA CIRCUIT';
   sign({...start,z:start.z-.24},0,6.8,16.9,1.95,title);
   for(let i=-2;i<=2;i++)box(start,i*.58,5.46,.41,.4,.42,'#48ff99');
   for(let i=0;i<24;i++)for(let j=0;j<4;j++)box({...start,z:start.z+j*.5},-5.75+i*.5,.024, .5,.035,.5,(i+j)%2?'#ffffff':'#1a1a26');
@@ -482,14 +531,25 @@ function createCircuit(T,scene,asphalt,turf){
     box(p,r,.025,2.7,.03,.12,'#fffbe7');
     for(const side of [-1,1])box(p,r+side*1.32,.025,.08,.03,1.8,'#fffbe7');
   }
-  for(let i=0;i<12;i++){
+  for(let i=0;i<23;i++){
     const p=at(2+i*5);
-    box(p,14,2.6,7,5.4,5.12,'#e1e3e6');
-    box(p,10.46,1.7,.14,3.3,4.36,'#333644');
-    box(p,10.45,4.4,.16,1.1,4.75,'#29445b');
-    box(p,14,5.5,8.7,.4,5.2,'#09bcc2');
+    box(p,22,2.6,7,5.4,5.12,'#e1e3e6');
+    box(p,18.46,1.7,.14,3.3,4.36,'#333644');
+    box(p,18.45,4.4,.16,1.1,4.75,'#29445b');
+    box(p,21,5.5,9,.4,5.2,'#09bcc2');
     for(let j=0;j<8;j++)box(p,-11-j,.35+j*.36,1.1,.7,5.15,['#d62438','#f1f1f1','#33353b'][Math.floor(i/2)%3]);
     box(p,-15,7.3,11,.34,5.2,'#f1eedb');box(p,-19,3.5,.22,7,.24,'#394054');
+  }
+  // Pit lane runs alongside the garages. The racing surface has its own wall.
+  for(let m=-14;m<177;m+=8){
+    const p=at(m);
+    box(p,14,.01,9.8,.1,8.03,'#596168');
+    box(p,10.3,.068,.13,.015,8.03,'#fff8e8');
+    if(m>=2&&m<115){
+      box(p,23,4.6,8,8.4,8.05,'#253b4d');
+      box(p,18.94,4.7,.18,2,7.6,'#598391');
+      box(p,21.6,8.96,11,.35,8.1,'#e5e7df');
+    }
   }
   const corners=[266,519,737,963,1327,2526,2590,2870,3600,3970,4105,4240,4350,4485,4780,4990];
   for(const distance of [500,300,200,150,100,50]){
@@ -505,16 +565,16 @@ function createCircuit(T,scene,asphalt,turf){
   // Two offset rows of floodlights, batched independently of daylight.
   for(let i=0;i<n;i+=12){
     const p=row(i),s=i%24?1:-1;
-    if(merge(p,s))continue;
-    box(p,s*9.35,5,.19,10,.19,'#687383');
-    box(p,s*8.05,10,2.8,.16,.18,'#8794a2');
-    box(p,s*6.8,9.95,1.85,.3,3.65,'#30384a');
-    floodlights.push({position:new T.Vector3(...offset(p,s*6.8,9.5)),distance:0});
+    const lights=edge(p,s*6.8);
+    box(p,edge(p,s*9.35),5,.19,10,.19,'#687383');
+    box(p,edge(p,s*8.05),10,2.8,.16,.18,'#8794a2');
+    box(p,lights,9.95,1.85,.3,3.65,'#30384a');
+    floodlights.push({position:new T.Vector3(...offset(p,lights,9.5)),distance:0});
     for(const j of [-1,0,1]){
-      const [x,y,z]=offset(p,s*6.8,9.75);
+      const [x,y,z]=offset(p,lights,9.75);
       block(x+j*p.dx*1.2,y-.2,z-j*p.dz*1.2,1.72,.34,1.08,'#effaff',-Math.atan2(p.dx,p.dz),lamp,-.42);
     }
-    block(...offset(p,s*6.8,9.5),9,6,1,'#ffffff',-Math.atan2(p.dx,p.dz),halo);
+    block(...offset(p,lights,9.5),9,6,1,'#ffffff',-Math.atan2(p.dx,p.dz),halo);
   }
   for(const [shape,tiles] of batches){
     const mat=shape===trail?streaks:shape===halo?glow:shape===lamp?new T.MeshBasicMaterial({toneMapped:false}):new T.MeshStandardMaterial({roughness:.85});
@@ -524,7 +584,68 @@ function createCircuit(T,scene,asphalt,turf){
       mesh.receiveShadow=true;root.add(mesh);
     }
   }
+  function illuminate(night,speed=0,rain=0){
+    streaks.uniforms.speed.value=speed;
+    streaks.visible=speed>.01;
+    glow.uniforms.strength.value=night*.7;
+    glow.visible=night>.01;
+    racingAsphalt.emissive.setRGB(.069*night,.083*night,.105*night);
+    racingAsphalt.roughness=.92-.47*rain;
+    groupMaterial.emissive.setRGB(.025*night,.035*night,.04*night);
+  }
+  return {floodlights,illuminate};
+}
 
+function mountYasModel(T,root,model,{rows,n,step}){
+  root.add(model);
+  const asphalt=model.getObjectByName('Object_40')?.material;
+  if(asphalt){
+    asphalt.color.multiplyScalar(.54);
+    asphalt.roughness=Math.max(asphalt.roughness,.76);
+  }
+  // The model contains quays and harbour walls. Put sea under the open berth
+  // and outside the shoreline instead of leaving a gap to the sky.
+  const sea=new T.Mesh(new T.PlaneGeometry(5000,5000),new T.MeshStandardMaterial({color:'#187391',roughness:.45,metalness:.15}));
+  sea.rotation.x=-Math.PI/2;
+  sea.position.y=Math.min(-5,...rows.map(row=>row.y-2.8));
+  root.add(sea);
+  const start=rows[0],stripeWidth=Math.min(5.3,start.halfWidth-.3)*2;
+  const stripe=new T.PlaneGeometry(stripeWidth,.62,12,2);
+  stripe.rotateX(-Math.PI/2);
+  const stripeColors=[];
+  const p=stripe.attributes.position;
+  for(let i=0;i<p.count;i++)p.setY(i,start.y+.035+p.getX(i)*start.camber);
+  stripe.setAttribute('position',p);
+  const tiles=stripe.toNonIndexed();
+  for(let j=0;j<2;j++)for(let i=0;i<12;i++){
+    const tone=(i+j)%2?.06:.95;
+    for(let k=0;k<6;k++)stripeColors.push(tone,tone,tone);
+  }
+  tiles.setAttribute('color',new T.Float32BufferAttribute(stripeColors,3));
+  root.add(new T.Mesh(tiles,new T.MeshBasicMaterial({vertexColors:true})));
+  stripe.dispose();
+  const floodlights=[];
+  for(let i=0;i<n;i+=Math.round(24/step)){
+    const p=rows[i],side=i%(2*Math.round(24/step))===0?1:-1;
+    floodlights.push({position:new T.Vector3(p.x+p.dz*side*10,p.y+11,-p.z+p.dx*side*10),distance:0});
+  }
+  return {floodlights,illuminate(){}};
+}
+
+function createCircuit(T,scene,asphalt,model=null){
+  const root=new T.Group();
+  root.name='Yas Marina Circuit';
+  scene.add(root);
+  const landscape=model?getYasModelLandscape(T):getGPLandscape(T);
+  const {length,n,step,rows}=landscape;
+  const row=i=>rows[(i+n)%n];
+  const offset=(p,r,h=0)=>[p.x+p.dz*r,p.y+h+(p.camber??0)*r,-p.z+p.dx*r];
+  // Signed curvature over a short window for the steering aid and kerbs.
+  for(let i=0;i<n;i++){
+    const before=row(i-5),after=row(i+5);
+    row(i).bend=i>n-Math.ceil(31/step)?0:Math.atan2(before.dz*after.dx-before.dx*after.dz,before.dx*after.dx+before.dz*after.dz);
+  }
+  const {floodlights,illuminate}=model?mountYasModel(T,root,model,landscape):buildProceduralCircuit(T,root,asphalt,landscape);
   let index=0,started=null,sector=0,lap=1,last=0,best=Number(readPreference('yas5281Best'))||0;
   function format(seconds){
     if(!seconds)return '–:––.––';
@@ -545,7 +666,8 @@ function createCircuit(T,scene,asphalt,turf){
       // Its normal can differ from the interpolated heading, especially at joins.
       const distance=Math.sqrt(d);
       const side=(x-cx)*tz-(z-cz)*tx<0?-1:1;
-      found={i,t,y:p.y+t*(q.y-p.y),slope:p.slope+t*(q.slope-p.slope),
+      const camber=T.MathUtils.lerp(p.camber??0,q.camber??0,t);
+      found={i,t,y:p.y+t*(q.y-p.y)+camber*side*distance,slope:p.slope+t*(q.slope-p.slope),camber,
         side:side*distance,nx:distance?(x-cx)/distance:0,nz:distance?(z-cz)/distance:0,
         angle:Math.atan2(tx,tz)};
     }
@@ -561,70 +683,89 @@ function createCircuit(T,scene,asphalt,turf){
     if($('lapBest').textContent!==record)$('lapBest').textContent=record;
     if($('lapLast').textContent!==previous)$('lapLast').textContent=previous;
   }
-  const cornerLabels=corners.map((m,i)=>({index:Math.round(m/step),number:i+1}));
   const gates=[gpSectors[0],gpLength-gpSectors[2]].map(m=>Math.round(m/step));
-  const mapPoint=(x,z)=>[128+x*.113,84-(z-gpGrid)*.113];
+  const xs=rows.map(p=>p.x),zs=rows.map(p=>p.z);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+  const mapScale=Math.min(212/(maxX-minX),132/(maxZ-minZ));
+  const mapPoint=(x,z)=>[120+(x-(minX+maxX)/2)*mapScale,90-(z-(minZ+maxZ)/2)*mapScale];
   const overview=rows.map(p=>mapPoint(p.x,p.z));
   const outline=overview.filter((_,i)=>i%5===0);outline.push(overview[0]);
-  let showLap=false,racingLine=null,plan=null,segmentT=0;
+  let showLap=false,racingLine=null,plan=null,displayedPlan=null,segmentT=0;
+  function updateLine(){
+    if(!racingLine?.visible)return;
+    const uniforms=racingLine.material.uniforms;
+    uniforms.speed.value=Math.abs(state.velocity);
+    uniforms.carDistance.value=(index+segmentT)*step;
+  }
   function getPlan(){
-    return plan??=planRacingLine(T,rows,step,offset);
+    const maxSpeed=trackCar().limit;
+    if(!plan||plan.car!==trackCar()||plan.vehicle!==state.vehicle||plan.abs!==drivingAids.abs)
+      plan=planRacingLine(T,rows,step,offset,maxSpeed,Boolean(model));
+    return plan;
   }
   const course={
-    root,length,floodlights,height:0,pitch:0,
+    root,length,floodlights,height:0,pitch:0,bank:0,
+    straightZone(){
+      const p=row(index),q=row(index+Math.round(55/step));
+      return p.dx*q.dx+p.dz*q.dz>.998&&p.dx*Math.sin(state.angle)+p.dz*Math.cos(state.angle)>.99;
+    },
     // Signed pedal demand, never a reverse command. Preview a fraction of a
     // second along the braking curve and interpolate between track samples.
     cornerPedal(mode){
       const v=state.velocity,p=row(index);
       if(mode==='off'||v<5||p.dx*Math.sin(state.angle)+p.dz*Math.cos(state.angle)<.5)return 1;
-      const {speeds}=getPlan();
-      const ahead=index+segmentT+v*.12/step,i=Math.floor(ahead);
+      const {speeds,maxSpeed}=getPlan();
+      const previewTime=model ? .2 : .12;
+      const ahead=index+segmentT+v*previewTime/step,i=Math.floor(ahead);
       const limit=T.MathUtils.lerp(speeds[i%n],speeds[(i+1)%n],ahead-i);
-      if(limit>=trackTopSpeed-.05)return 1;
+      if(limit>=maxSpeed-.05)return 1;
       const margin=limit-v;
-      if(margin>0)return T.MathUtils.smoothstep(margin,0,6);
-      return mode==='brake'?-T.MathUtils.smoothstep(-margin,0,5):0;
+      if(margin>0)return T.MathUtils.smoothstep(margin,0,3);
+      const fullBrake=3;
+      // Keep the original saved "brake" setting at full assistance.
+      const strength=mode==='brake'?1:mode==='medium'?.65:mode==='low'?.3:0;
+      return strength ? -strength*T.MathUtils.smoothstep(-margin,0,fullBrake) : 0;
     },
     setRacingLine(enabled,brakingOnly=false){
+      if(enabled&&racingLine&&displayedPlan!==getPlan()){
+        root.remove(racingLine);
+        racingLine.geometry.dispose();
+        racingLine.material.dispose();
+        racingLine=null;
+      }
       if(enabled&&!racingLine){
-        racingLine=createRacingLine(T,getPlan(),step);
+        displayedPlan=getPlan();
+        racingLine=createRacingLine(T,displayedPlan,step);
         root.add(racingLine);
       }
       if(racingLine){
         racingLine.visible=enabled;
         racingLine.material.uniforms.brakingOnly.value=brakingOnly;
-        racingLine.material.uniforms.speed.value=Math.abs(state.velocity);
+        updateLine();
       }
     },
-    illuminate(night,speed=0){
-      streaks.uniforms.speed.value=speed;
-      streaks.visible=speed>.01;
-      glow.uniforms.strength.value=night*.7;
-      glow.visible=night>.01;
-      racingAsphalt.emissive.setRGB(.069*night,.083*night,.105*night);
-      groupMaterial.emissive.setRGB(.025*night,.035*night,.04*night);
-    },
-    join(atGrid=false){
+    illuminate,
+    join(){
       window.gpTiming?.load();
-      if(atGrid){course.reset();return}
-      index=n-Math.round((gpGrid-gpGate)/step);
-      const pos=locate(state.x,state.z);
-      index=pos.i;segmentT=pos.t;course.height=pos.y;course.pitch=0;
-      contact=false;mapDirection=1;started=null;lap=1;sector=last=0;clock(performance.now());
+      course.reset();
     },
     reset(){
+      resetHybrid();
       window.gpTiming?.cancel();
       index=n-Math.round(22/step);segmentT=0;
       const p=row(index);
       setCarPosition(p.x,p.z,Math.atan2(p.dx,p.dz));
-      course.height=p.y;course.pitch=0;contact=false;mapDirection=1;started=null;lap=1;sector=last=0;clock(performance.now());
+      updateLine();
+      course.height=p.y;course.pitch=Math.atan(p.slope);course.bank=Math.atan(p.camber??0);
+      contact=false;mapDirection=1;started=null;lap=1;sector=last=0;clock(performance.now());
     },
     recover(){
       // Project onto this segment without advancing past a timing gate.
       const p=row(index),q=row(index+1);
       const at=key=>T.MathUtils.lerp(p[key],q[key],segmentT);
       setCarPosition(at('x'),at('z'),Math.atan2(at('dx'),at('dz')),true);
-      course.height=at('y');course.pitch=Math.atan(at('slope'));
+      updateLine();
+      course.height=at('y');course.pitch=Math.atan(at('slope'));course.bank=Math.atan(at('camber')||0);
       contact=false;mapDirection=1;
     },
     steeringInput(turn){
@@ -637,7 +778,7 @@ function createCircuit(T,scene,asphalt,turf){
       const q=row(index+ahead),behind=row(index-4);
       const direction=Math.sign(turn);
       const side=direction*((state.x-p.x)*p.dz-(state.z-p.z)*p.dx);
-      const nearWall=T.MathUtils.smoothstep(side,4.5,6.4);
+      const nearWall=T.MathUtils.smoothstep(side-p.widening,4.5,6.4);
       if(v<4&&!nearWall)return turn;
       const preview=row(index+Math.round(30/step));
       const bend=Math.max(direction*(behind.dz*q.dx-behind.dx*q.dz),
@@ -650,20 +791,20 @@ function createCircuit(T,scene,asphalt,turf){
       const dx=q.x+inside*q.dz-state.x,dz=q.z-inside*q.dx-state.z;
       const curvature=2*direction*(dx*cos-dz*sin)/Math.max(1,dx*dx+dz*dz);
       const speed=Math.max(v,.1);
-      const lock=Math.max(0,speed*curvature/steeringRate(speed,1,true)+.04);
+      const lock=Math.max(0,speed*curvature/steeringLimit(speed,true)+.04);
       const assist=T.MathUtils.smoothstep(bend,.025,.13)*Math.max(nearWall,T.MathUtils.smoothstep(v,4,9));
       return direction*T.MathUtils.lerp(Math.abs(turn),Math.min(Math.abs(turn),lock),assist);
     },
     move(x,z,dt=1/60){
-      if(racingLine?.visible)racingLine.material.uniforms.speed.value=Math.abs(state.velocity);
       // Resolve only the outward displacement. Never snap the car or its yaw
       // to a sampled road vertex, including on the tight inside of a bend.
       const dx=x-state.x,dz=z-state.z;
       let pos=locate(x,z);
-      const limit=7.32,edge=Math.abs(pos.side);
-      if(edge>limit){
+      const limit=7.32+T.MathUtils.lerp(row(pos.i).widening,row(pos.i+1).widening,pos.t);
+      const distanceFromCenter=Math.abs(pos.side);
+      if(distanceFromCenter>limit){
         const outward=dx*pos.nx+dz*pos.nz;
-        const correction=Math.min(Math.max(0,outward),edge-limit);
+        const correction=Math.min(Math.max(0,outward),distanceFromCenter-limit);
         x-=pos.nx*correction;z-=pos.nz*correction;
         pos=locate(x,z);
         if(Math.abs(pos.side)>limit+.001){
@@ -690,64 +831,65 @@ function createCircuit(T,scene,asphalt,turf){
         }
       }else{
         // Contact hysteresis suppresses repeated impact sounds, not acceleration.
-        if(edge<limit-.12)contact=false;
+        if(distanceFromCenter<limit-.12)contact=false;
       }
       const now=performance.now();
       const forward=state.velocity>0&&Math.cos(state.angle-pos.angle)>0;
       if(forward&&index>n-12&&pos.i<12){
         if(started!==null&&sector===2){
-          last=(now-started)/1000;lap++;
-          if(!best||last<best){best=last;savePreference('yas5281Best',String(best))}
-          if(window.gpTiming){
+          last=(now-started)/1000;lap++;state.recoveredKJ=0;
+          const timing=window.gpTiming;
+          if(timing){
             started=null;sector=0;
-            window.gpTiming.finish(last,()=>{
-              started=performance.now();window.gpTiming.start();
-            });
-          }else{started=now;sector=0}
-        }else{started=now;sector=0;window.gpTiming?.start()}
+            timing.finish(last,(nextLapAt=performance.now())=>{
+              started=nextLapAt;timing.start(started);
+            },now);
+            best=timing.best()/1000;
+          }else{
+            if(!best||last<best){best=last;savePreference('yas5281Best',String(best))}
+            started=now;sector=0;
+          }
+        }else{started=now;sector=0;window.gpTiming?.start(now)}
       }else if(index<12&&pos.i>n-12){started=null;sector=0;window.gpTiming?.cancel()}
       else if(started!==null&&forward&&sector<2){
         const gate=gates[sector];
         if(index<gate&&pos.i>=gate&&pos.i-index<12){
-          sector++;window.gpTiming?.split(sector);
+          sector++;window.gpTiming?.split(sector,now);
         }
       }
       index=pos.i;segmentT=pos.t;
+      updateLine();
       course.height=pos.y;
       course.pitch+=(Math.atan(pos.slope*Math.cos(state.angle-pos.angle))-course.pitch)*(1-Math.exp(-dt*18));
+      course.bank+=(Math.atan(pos.camber)*Math.cos(state.angle-pos.angle)-course.bank)*(1-Math.exp(-dt*18));
       const travel=Math.hypot(x-state.x,z-state.z)*Math.sign(state.velocity);
       state.x=x;state.z=z;
       return travel;
     },
     toggleMap(){showLap=!showLap;minimap()},
-    mapData(project){
+    mapData(){
+      if(!showLap){
+        // Rotate the nearby road around the car, keeping a constant road width.
+        const sin=Math.sin(state.angle),cos=Math.cos(state.angle),path=[];
+        const radius=Math.ceil(210/step);
+        for(let j=-radius;j<=radius;j++){
+          const p=row(index+j),dx=p.x-state.x,dz=p.z-state.z;
+          path.push([120+(dx*cos-dz*sin)*1.15,104-(dx*sin+dz*cos)*1.15]);
+        }
+        return {local:true,roads:[path],car:[120,104,0]};
+      }
       const base=locate(state.x,state.z);
       const facing=Math.cos(state.angle-base.angle);
       if(Math.abs(facing)>.28)mapDirection=Math.sign(facing);
-      const heading=base.angle+(mapDirection<0?Math.PI:0);
-      const point=project(heading,2.1);
       const range=115+Math.abs(state.velocity)*1.2;
-      const path=[],labels=[],behind=14;
-      for(let j=-behind;j<=Math.ceil(range/step);j++){
-        const k=(index+j*mapDirection+n)%n;
-        const a=row(k),b=row(k+1);
-        path.push(showLap?overview[k]:point(a.x+(b.x-a.x)*base.t,a.z+(b.z-a.z)*base.t,j*step));
+      const active=[],labels=[];
+      for(let j=0;j<=Math.ceil(range/step);j++)active.push(overview[(index+j*mapDirection+n)%n]);
+      for(let s=1;s<3;s++){
+        const [x,y]=overview[gates[s-1]];
+        labels.push([x-9,y-5,'S'+(s+1)]);
       }
-      if(showLap){
-        for(let s=1;s<3;s++){
-          const [x,y]=overview[gates[s-1]];
-          labels.push([x-9,y-5,'S'+(s+1)]);
-        }
-        return {roads:[outline],active:path.slice(behind),flag:overview[0],labels,
-          car:[...mapPoint(state.x,state.z),state.angle]};
-      }
-      for(const c of cornerLabels){
-        const j=((c.index-index)*mapDirection+n)%n+behind;
-        if(j<behind+8||j>=path.length-2)continue;
-        const [x,y]=path[j],side=Math.sign(row(c.index).bend)*mapDirection;
-        labels.push([x-side*16,y+4,c.number]);
-      }
-      return {roads:[path],active:path.slice(behind,behind+Math.ceil(55/step)),labels,car:[120,139,state.angle-heading]};
+      return {roads:[outline],active,flag:overview[0],labels,
+        car:[...mapPoint(state.x,state.z),state.angle]};
     },clock
   };
   return course;

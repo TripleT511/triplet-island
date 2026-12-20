@@ -1,17 +1,11 @@
 let raceMap,miniRoads;
 
-// The road network stays in world coordinates. Only the distant peninsula
-// uses a compressed scale, anchored at the island gate.
+// The atlas shows the island and the entrance to the circuit selector.
 function makeRaceMap(mapTrees){
  const w=1340,h=940,dpr=window.devicePixelRatio>1?2:1.5;
- const point=([x,z])=>[645+3.85*x,845-3.85*Math.min(z,130)-66*Math.max(0,z-130)/(gpGate-130)];
- const [gx,gy]=point([0,gpGate]);
- const northPoint=([x,z])=>[gx+.27*x,gy-.27*(z-gpGate)];
+ const point=([x,z])=>[645+4.4*x,800-4.4*z];
  const markers=[...stops,...landmarks].map(place=>{const [x,y]=point([place.x,place.z]);return{x,y,place}});
  const roads=getRoadNetwork().routes.map(road=>road.map(({x,z})=>point([x,z])));
- const landscape=getGPLandscape(window.THREE);
- const track=landscape.rows.filter((_,i)=>i%6===0).map(p=>northPoint([p.x,p.z]));
- track.push(track[0]);
  const background=document.createElement('canvas');background.width=w*dpr;background.height=h*dpr;
  // Rasterize the dense, clipped terrain once, off the WebGL render queue.
  const g=background.getContext('2d',{alpha:false,willReadFrequently:true});g.scale(dpr,dpr);
@@ -34,7 +28,7 @@ function makeRaceMap(mapTrees){
  rect(w/2,h/2,w,h,sea);
  for(let i=0;i<650;i++)oval(random()*w,random()*h,1+random()*5,.6,'#a9ddff18',-.2);
  g.beginPath();
- roundCoast(islandOutline.map(point));roundCoast(gpPeninsula.map(northPoint));
+ roundCoast(islandOutline.map(point));
  for(const [x,y,r] of [[51,283,12],[68,301,5],[451,166,10],[475,157,4],[485,854,10]]){
    g.moveTo(x+r,y);g.ellipse(x,y,r,r*.75,0,0,Math.PI*2);g.closePath();
  }
@@ -43,13 +37,10 @@ function makeRaceMap(mapTrees){
  g.fillStyle='#eab77c';g.fill();
  g.save();g.clip();
  g.fillStyle='#899047';g.fill();stroke(16,'#edbb7e');
- g.save();g.beginPath();roundCoast(gpPeninsula.map(northPoint));g.fillStyle='#c9ad80';g.fill();g.restore();
- const [mx,my]=northPoint([305,gpGrid-134]);rect(mx,my,25,35,'#118a9f');
  for(let i=0;i<2000;i++)oval(random()*w,random()*h,4+random()*21,3+random()*10,i%2?'#faff8115':'#263b1a16',random()*3);
  for(let i=0;i<14000;i++)rect(random()*w,random()*h,.6+random()*1.4,1,i%2?'#ffffac38':'#14250935');
- const paths=[...roads,track];
- const widths=paths.map((_,i)=>i===roads.length?4:Math.min(23,roadWidths[i]*3.55));
- paths.forEach((line,i)=>{
+ const widths=roads.map((_,i)=>Math.min(23,roadWidths[i]*4.1));
+ roads.forEach((line,i)=>{
    traceMapLine(g,line);stroke(widths[i]+12,'#dbab6d');stroke(widths[i]+7,'#f2ce91');
  });
  for(const {x,y} of markers)oval(x,y,21,17,'#e5b278',-.36);
@@ -74,25 +65,24 @@ function makeRaceMap(mapTrees){
      crown(x,y-r*.56,r*.84,tree.tint);
    }
  }
- for(const tree of landscape.trees)crown(...northPoint([tree.x,tree.z]),1.2+tree.h*.04,tree.tint);
  g.restore();
  const [px,py]=point([pond.x,pond.z]);
  for(const [r,color] of [[17,'#efc388'],[14,'#67d9bd'],[10,'#358d98']])oval(px,py,r,r*.67,color,1.24);
  // Alternate kerb paint on bends only. Lay all asphalt last for open junctions.
- paths.forEach((line,i)=>{
-   if(i!==roads.length&&!isRacingRoad(i))return;
+ roads.forEach((line,i)=>{
+   if(!isRacingRoad(i))return;
    for(let k=1;k<line.length-2;k++){
      const a=line[k-1],b=line[k],c=line[k+2];
      const turn=Math.atan2(b[1]-a[1],b[0]-a[0])-Math.atan2(c[1]-b[1],c[0]-b[0]);
      if(Math.abs(Math.sin(turn))<.055)continue;
      traceMapLine(g,[b,line[k+1]]);g.lineCap='butt';
-     stroke(widths[i]+8,Math.floor(k/(i===roads.length?4:2))%2?'#e53e2d':'#fff4db');
+     stroke(widths[i]+8,Math.floor(k/2)%2?'#e53e2d':'#fff4db');
    }
    g.lineCap='round';
  });
- paths.forEach((line,i)=>{
+ roads.forEach((line,i)=>{
    traceMapLine(g,line);
-   stroke(widths[i],i===roads.length||isRacingRoad(i)?'#49413c':'#916f58');
+   stroke(widths[i],isRacingRoad(i)?'#49413c':'#916f58');
  });
  function at(x,z,draw,angle=-Math.PI/2){
    g.save();g.translate(...point([x,z]));g.rotate(angle);draw();g.restore();
@@ -130,12 +120,8 @@ function makeRaceMap(mapTrees){
  });
  at(-3,-12,()=>{for(let i=0;i<8;i++)rect(-i*3,0,2.6,9,'#a46c45')});
  at(-5.6,-16,()=>{oval(0,0,9,4,'#f15539');oval(0,0,6,2,'#fff6de')},-.6);
- const [sx,sy]=track[0];
- traceMapLine(g,[[gx,gy],[sx,sy]]);stroke(7,'#292234');stroke(3,'#fff5db');
- for(let i=0;i<6;i++)for(let j=0;j<2;j++)rect(sx-5+i*2,sy+j*2,2,2,(i+j)%2?'#171620':'#fff8ef');
- g.textAlign='left';g.fillStyle='#fff6df';g.font='bold 21px Arial';
- g.fillText(gpEntrance.title.toUpperCase(),934,130);
- g.font='bold 16px Arial';g.fillText('5,281 km · 16 cua',934,154);
+ const [gx,gy]=point([0,gpGate]);
+ for(let i=0;i<8;i++)for(let j=0;j<2;j++)rect(gx-7+i*2,gy+j*2,2,2,(i+j)%2?'#171620':'#fff8ef');
  g.save();g.translate(1100,63);
  traceMapLine(g,[[0,-17],[7,10],[0,6],[-7,10]]);g.closePath();g.fillStyle='#fff4d7';g.fill();g.restore();
  g.font='bold 13px Arial';g.textAlign='center';g.fillStyle='#fff6df';g.fillText('B',1100,91);
@@ -262,15 +248,7 @@ function minimapProjection(heading,scale){
 
 function islandMapData(route){
  const point=minimapProjection(state.angle,7);
- if(!miniRoads){
-   // Draw the shared straight once. Keep the island navigation graph intact.
-   const merge=gpGate-24;
-   miniRoads=getRoadNetwork().routes.map((road,i)=>islandRoads[i]===headlandLink?
-     [...road.filter(p=>p.z<merge),{x:0,z:merge}]:road);
-   const entry=getGPLandscape(window.THREE).rows.filter(p=>p.z>gpGrid-320&&p.z<gpGrid-160&&Math.abs(p.x)<45);
-   const join=entry.findIndex(p=>p.z>=merge);
-   miniRoads.push([...entry.slice(0,join),{x:0,z:merge},...entry.slice(join).map(p=>({x:0,z:p.z}))]);
- }
+ miniRoads??=getRoadNetwork().routes;
  // Split at the edge of the visible neighbourhood to avoid false shortcuts.
  const roads=[];
  for(const road of miniRoads){
@@ -300,17 +278,25 @@ function paintMinimap(canvas,route){
  if(canvas.width!==w*dpr||canvas.height!==h*dpr){canvas.width=w*dpr;canvas.height=h*dpr}
  const g=canvas.getContext('2d');
  g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
- const {roads,active,labels,flag,target,car}=race?race.mapData(minimapProjection):islandMapData(route);
+ const {roads,active,labels,flag,target,car,local}=race?race.mapData():islandMapData(route);
  g.save();g.lineCap=g.lineJoin='round';
  g.beginPath();
  for(const line of roads){
    g.moveTo(...line[0]);
    for(let i=1;i<line.length;i++)g.lineTo(...line[i]);
  }
- for(const [width,color] of [[10,'#11131ac9'],[7.5,'#f6f6f6'],[5.5,'#23252d']]){
+ const strokes=local?[[19,'#fffffff0'],[15,'#282d36']]:[[10,'#11131ac9'],[7.5,'#f6f6f6'],[5.5,'#23252d']];
+ for(const [width,color] of strokes){
    g.lineWidth=width;g.strokeStyle=color;g.stroke();
  }
- if(active.length>1){
+ if(local){
+   const fade=g.createRadialGradient(120,90,54,120,90,90);
+   fade.addColorStop(0,'#fff');fade.addColorStop(1,'#fff0');
+   g.globalCompositeOperation='destination-in';
+   g.fillStyle=fade;g.fillRect(0,0,w,h);
+   g.globalCompositeOperation='source-over';
+ }
+ if(active?.length>1){
    traceMapLine(g,active);g.strokeStyle='#409cff';g.lineWidth=3.5;g.stroke();
  }
  if(flag)for(let i=0;i<8;i++){
@@ -329,6 +315,6 @@ function paintMinimap(canvas,route){
  }
  g.translate(car[0],car[1]);g.rotate(car[2]);
  traceMapLine(g,[[0,-11],[-8,8],[0,5],[8,8]]);g.closePath();
- g.fillStyle='#fff';g.fill();g.lineWidth=2;g.strokeStyle='#15171f';g.stroke();
+ g.fillStyle=local?'#fa1737':'#fff';g.fill();g.lineWidth=2;g.strokeStyle=local?'#fff':'#15171f';g.stroke();
  g.restore();
 }

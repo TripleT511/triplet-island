@@ -6,7 +6,11 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   let quality='auto',lightEffects=true;
   function applyResolution(){
     const dpr=window.devicePixelRatio||1;
-    const ratio=quality==='eco'?Math.min(1,dpr*.8):quality==='high'?Math.min(1.8,Math.max(1.25,dpr)):Math.min(1.35,dpr);
+    const pixels=Math.max(1,canvas.clientWidth*canvas.clientHeight);
+    const ratio=quality==='high'?Math.min(1.8,Math.max(1.25,dpr)):
+      quality==='eco'?Math.min(1,dpr*.8,Math.sqrt(950000/pixels)):
+      lightEffects?Math.min(1.35,dpr,Math.sqrt(2100000/pixels)):
+      Math.min(1,dpr*.85,Math.sqrt(1250000/pixels));
     if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
   }
   applyResolution();
@@ -157,7 +161,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     const points=curve.getSpacedPoints(Math.ceil(curve.getLength()*3));
     return points.slice(1).map((end,j)=>{
       const start=points[j],dx=end.x-start.x,dz=start.z-end.z;
-      return {x:start.x,z:-start.z,dx,dz,length2:dx*dx+dz*dz,width:roadWidths[i]/2,roadIndex:i};
+      return {x:start.x,z:-start.z,dx,dz,length2:dx*dx+dz*dz,width:roadWidths[i]/2,roadIndex:i,fraction:(j+.5)/(points.length-1)};
     });
   });
   const roadGrid=new Map(),roadCellSize=8,indexMargin=2;
@@ -264,9 +268,9 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     }
   });
   for(let i=0;i<16;i++)for(let j=0;j<2;j++)box(-1.95+i*.26,.082,-8.8+j*.26,.26,.006,.26,(i+j)%2?C.white:C.dark);
-  // Open waterfront approach. The racing straight crosses above this lane.
+  // The island road ends under the circuit selection gantry.
   for(const side of [-1,1]){
-    for(let z=118;z<gpRailEnds[side<0?0:1];z+=2){
+    for(let z=118;z<gpGate;z+=2){
       box(side*5.7,.4,z,.38,.72,2.02,'#d3dbdf');
       box(side*5.7,.79,z,.38,.06,2.02,z%4?'#12bfc4':C.white);
     }
@@ -274,9 +278,13 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     const arrow=lettering(side*6,1.7,110.7,4.6,.95,side<0?title+'  →':'←  '+title,'#142740','#ffffff');
     arrow.rotation.y=-side*Math.PI/2;
     box(side*6,.81,110.7,.12,1.62,.12,C.dark);
+    box(side*5.15,2.05,gpGate+.8,.42,4.1,.55,'#172737');
   }
+  box(0,4.1,gpGate+.8,10.7,1.22,.55,'#151c2d');
+  lettering(0,4.1,gpGate+.48,10.1,1.04,'TRIPLET GP  /  TRƯỜNG ĐUA','#151c2d','#fff4df',.49);
   const solidProps=[],swayingTrees=[],mapTrees=[];
   function roadsidePosition(x,z,radius){
+    if(Math.abs(x-garageSite.x)<6.6+radius&&Math.abs(z-garageSite.z)<5+radius)return null;
     const clearance=radius+.24;
     if(!nearRoad(x,z,clearance))return [x,z];
     for(let distance=.45;distance<=9;distance+=.45){
@@ -404,6 +412,37 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     box(x,2.04,z-1.29,2.41,.55,.12,C.dark);lettering(x,2.04,z-1.37,2.28,.48,'CONNECT',null,'#ffefc5',.79);
   }
   cottage();workshop();lighthouse();
+  // The same tiny badges are used on the shutters and the selector.
+  const garageDoors=[];
+  function buildGarage(){
+    const {x,z}=garageSite,wall='#182334',trim=new T.MeshBasicMaterial({color:'#62ffda'});
+    shadow(x,z,13.5,7);
+    box(x,.064,z-1.7,13,.055,10.4,'#687581');
+    box(x,1.81,z+.26,12.8,3.52,6,wall);
+    box(x,3.77,z+.23,13.1,.47,6.55,'#e8ebdd');
+    box(x,3.48,z-2.87,13,.12,.22,trim);
+    box(x,3.98,z-3,5.9,1.05,.22,wall);
+    lettering(x,3.98,z-3.13,5.53,.79,'GARAGE',null,'#b2ffea',.8);
+    const buttons=document.querySelectorAll('[data-vehicle]');
+    const bayWidth=12.6/buttons.length;
+    buttons.forEach((button,i)=>{
+      const bay=x+(i-(buttons.length-1)/2)*bayWidth;
+      const badge=garageBadge(button.dataset.vehicle,()=>{texture.needsUpdate=true});
+      button.append(badge);
+      const texture=new T.CanvasTexture(badge);texture.colorSpace=T.SRGBColorSpace;
+      const face=new T.MeshBasicMaterial({map:texture,transparent:true});
+      box(bay,1.54,z-2.79,bayWidth-.19,2.84,.11,'#26364a');
+      const logo=mesh(new T.PlaneGeometry(bayWidth*.74,bayWidth*.49),face,bay,1.6,z-2.86);
+      logo.castShadow=false;
+      garageDoors.push({logo,button});
+      box(bay,3.07,z-2.84,bayWidth-.26,.048,.14,trim);
+      lettering(bay,3.28,z-2.94,1.5,.32,'0'+(i+1),null,'#ffffff',.86);
+      for(const side of [-1,1])box(bay+side*(bayWidth/2-.16),.099,z-4.55,.055,.009,3.28,'#f5edcf');
+    });
+    for(let j=0;j<36;j++)for(let row=0;row<2;row++)
+      box(x+(j-17.5)*.35,.101,z-6.4+row*.23,.35,.01,.23,(j+row)%2?wall:'#f3f4ec');
+  }
+  buildGarage();
   reportProgress(29,'Đang dựng các trạm…');
   await afterPaint();
   function palm(x,z,s,angle){
@@ -450,8 +489,8 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   for(const p of [[-23,-8,.95,.3],[-27,-7,1.12,2.6],[4.1,-10,.92,1.4],[14.4,-3.3,.86,3.2],[10,8.4,1.07,2],[-29.8,-1,.85,.4]])palm(...p);
   for(const p of [[-11.2,10.6,1],[-5,13.8,.88],[8.3,14,.71],[6.6,5.4,.90],[-22.5,-6,.82],[11.7,5,.97],[-23,2,.63],[-26,3,.92]])bush(...p);
   for(const p of [[-5.6,8.3,9],[-10.4,7.5,7],[6.1,6.5,10],[5.8,14.3,8],[-12,.55,9],[10.8,.9,8],[-7,.7,9]])flowers(...p);
-  for(const p of [[-22.5,-5.6,.92],[-23.5,-6.2,.54],[15.6,3.6,.98],[15.4,4.5,.61],[10.5,12.6,.71],[-9,14,.65],[2.8,-12.5,.49],[-26,-1,.46]])rockAt(...p);
-  for(const p of [[17,7,1.16,1],[21,22,1.23,1],[21,34,1.33,2],[15,40,1.55,1],[7,43,1.18,0],[-3,41,1.26,2],[-8,34,1.45,1],[-11,26,1.29,0],[-9,19,1.10,1]])tree(...p);
+  for(const p of [[-22.5,-5.6,.92],[-23.5,-6.2,.54],[15.6,3.6,.98],[15.4,4.5,.61],[-9,14,.65],[2.8,-12.5,.49],[-26,-1,.46]])rockAt(...p);
+  for(const p of [[21,7,1.16,1],[21,22,1.23,1],[21,34,1.33,2],[15,40,1.55,1],[7,43,1.18,0],[-3,41,1.26,2],[-8,34,1.45,1],[-11,26,1.29,0],[-9,19,1.10,1]])tree(...p);
   for(const [x,z,size] of [[30,11,1.2],[30,26,1.4],[28,42,1.7],[19,51,1.3],[-12,47,1.25],[-19,37,1.6],[-20,28,1.0]]){
     rockAt(x,z,size);rockAt(x+.9,z+.8,size*.65);bush(x-.7,z-.8,size*.85);
   }
@@ -463,7 +502,31 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   const interactions=buildIslandInteractions(T,scene,renderer);
   const contactCourt={x:8.2,z:-7.4,width:8.4,depth:4.08,angle:0};
   const scenicPaving=[{x:44,z:92,width:11.7,depth:5.4,angle:-.22},{x:-32.5,z:96.3,width:7.7,depth:6.2,angle:.23}];
-  const grassClearances=[contactCourt,nameApron,...scenicPaving,...interactionAreas];
+  const grassClearances=[contactCourt,nameApron,{x:garageSite.x,z:garageSite.z-2,width:13.4,depth:10,angle:0},...scenicPaving,...interactionAreas];
+  function islandSurface(x,z){
+    if(interactionAreas.some(area=>distanceToArea(x,z,area)<.12))return .125;
+    if(Math.abs(x-garageSite.x)<6.6&&Math.abs(z-garageSite.z+1.7)<5.3)return .093;
+    if(((x-36)/10.5)**2+((z-69)/8.4)**2<1)return .09;
+    if(distanceToArea(x,z,nameApron)<.12)return .081;
+    if(scenicPaving.some(area=>distanceToArea(x,z,area)<.12))return .075;
+    if(((x-48)/10.2)**2+((z-22)/7.2)**2<1)return .073;
+    let surface=.02;
+    const local=roadGrid.get(Math.floor(x/roadCellSize)+','+Math.floor(z/roadCellSize));
+    if(local)for(const r of local){
+      const px=x-r.x,pz=z-r.z,t=T.MathUtils.clamp((px*r.dx+pz*r.dz)/r.length2,0,1);
+      const distance=Math.hypot(px-t*r.dx,pz-t*r.dz);
+      const edge=distance-r.width;
+      if(edge>.6)continue;
+      const road=T.MathUtils.lerp(.067,.054,T.MathUtils.smoothstep(edge,.1,.27));
+      surface=Math.max(surface,T.MathUtils.lerp(road,.02,T.MathUtils.smoothstep(edge,.3,.55)));
+      if(edge>-.22&&edge<.48){
+        const side=Math.sign(r.dz*px-r.dx*pz);
+        if(kerbRanges[r.roadIndex].some(k=>k.side===side&&r.fraction>=k.start&&r.fraction<=k.end))
+          surface=Math.max(surface,.08-.015*T.MathUtils.smoothstep(edge,0,.44));
+      }
+    }
+    return surface;
+  }
   function nearPaving(x,z,margin){
     return nearRoad(x,z,margin)||grassClearances.some(area=>Math.abs(x-area.x)<7&&Math.abs(z-area.z)<7&&distanceToArea(x,z,area)<margin);
   }
@@ -712,8 +775,8 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     onRelease(){if(enabled&&engine?.context.state!=='running')initAudio()}
   });
   const contacts=new Map();
-  let gt3=null,cockpit=null;
-  let rearLights=null;
+  let gt3=null,cockpit=null,preview=null,choosingCar=false;
+
   surfaceTexture('grass',C.grass,.17,.17,'#c1d890');
   surfaceTexture('asphalt',C.road,.39,.48,'#e1eaf0');
   surfaceTexture('stone',C.stone,1.4,.79,'#e7e2d5');
@@ -745,30 +808,182 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     hdr.dispose();pmrem.dispose();
   },undefined,()=>useReflection(fallbackReflection()));
   const loader=new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder);
-  const modelScript=document.createElement('script');
-  modelScript.src=document.getElementById('gt3Preload').href;
-  let failed=false;
-  modelScript.onerror=()=>{failed=true};
-  modelScript.onload=async()=>{try{
-  const encoded=atob(window.gt3Asset),data=new Uint8Array(encoded.length);
-  for(let i=0;i<data.length;i++)data[i]=encoded.charCodeAt(i);
-  delete window.gt3Asset;
-    const gltf=await loader.parseAsync(data.buffer,'');
-    const build=buildIslandGT3(gltf.scene,lightProbe?.texture??null);
-    build.holder.traverse(o=>{o.castShadow=false});
-    gt3=build;car.add(build.holder);rearLights=build.rearLights;
-    for(const mat of build.materials)reflectiveMaterials.add(mat);
+  const models=new Map();
+  let failed=false,revision=0,queue=Promise.resolve(),pending;
+  async function vehicleBytes(id,signal){
+    if(id==='rb22'&&location.protocol!=='file:'&&quality!=='high'){
+      try{
+        const response=await fetch('assets/models/rb22-lite.glb',{signal});
+        if(response.ok){
+          const buffer=await response.arrayBuffer(),header=new DataView(buffer);
+          if(header.getUint32(0,true)===0x46546c67&&header.getUint32(8,true)===buffer.byteLength)return buffer;
+        }
+      }catch(error){if(signal.aborted)throw error}
+    }
+    const key=id+'Asset',script=document.createElement('script');
+    script.src=id==='gt3'?$('gt3Preload').href:id==='sf26'?$('sf26Preload').href:'assets/models/'+id+'.js';
+    try{
+      await new Promise((resolve,reject)=>{
+        script.onload=resolve;script.onerror=reject;document.head.append(script);
+      });
+      signal.throwIfAborted();
+      const encoded=window[key],pieces=[];
+      for(let i=0;i<encoded.length;i+=2097152){
+        const chunk=encoded.slice(i,i+2097152);
+        if(Uint8Array.fromBase64)pieces.push(Uint8Array.fromBase64(chunk));
+        else{
+          const raw=atob(chunk),data=new Uint8Array(raw.length);
+          for(let j=0;j<raw.length;j++)data[j]=raw.charCodeAt(j);
+          pieces.push(data);
+        }
+        if(i%8388608===0){await new Promise(resolve=>setTimeout(resolve,0));signal.throwIfAborted()}
+      }
+      const blob=new Blob(pieces);
+      if(id!=='gt3'&&id!=='rb22')return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      return blob.arrayBuffer();
+    }finally{delete window[key];script.remove()}
+  }
+  function releaseModel(rig){
+    rig.root.removeFromParent();
+    rig.rearView?.dispose?.();
+    const textures=new Set(),materials=new Set();
+    rig.root.traverse(o=>{
+      o.geometry?.dispose();
+      if(o.material)materials.add(o.material);
+    });
+    for(const m of materials){
+      reflectionLevels.delete(m);
+      for(const value of Object.values(m))if(value?.isTexture&&!value.isRenderTargetTexture&&value!==scene.environment)textures.add(value);
+      m.dispose();
+    }
+    for(const map of textures){map.dispose();map.image?.close?.()}
+  }
+  function trimModels(keep){
+    // Keep the committed car for Escape. The small Porsche rig owns the shared cockpit.
+    for(const [id,rig] of models)if(id!=='gt3'&&id!==state.vehicle&&id!==keep){
+      releaseModel(rig);models.delete(id);
+    }
+  }
+  async function loadCar(id,signal){
+    signal.throwIfAborted();
+    if(models.has(id))return;
+    const bytes=await vehicleBytes(id,signal);
+    signal.throwIfAborted();
+    const gltf=await loader.parseAsync(bytes,'');
+    await afterPaint();
+    if(signal.aborted){releaseModel({root:gltf.scene});signal.throwIfAborted()}
+    let rig;
+    if(id==='gt3'){
+      gt3=buildIslandGT3(gltf.scene,lightProbe?.texture??null);
+      gt3.holder.traverse(o=>{o.castShadow=false});
+      car.add(gt3.holder);
+      for(const mat of gt3.materials)reflectiveMaterials.add(mat);
+      rig={root:gt3.holder};
+    }else rig=id==='amg'?createAMG(T,car,gltf.scene,scene):createFormulaCar(T,car,scene,gltf.scene,id);
+    rig.root.visible=false;
+    // Stage uploads across frames so changing cars doesn't block on every texture at once.
+    if(id!=='gt3'){
+      const textures=new Set();
+      rig.root.traverse(o=>{
+        if(o.material)for(const map of Object.values(o.material)){
+          if(map?.isTexture&&!map.isRenderTargetTexture&&map.image)textures.add(map);
+        }
+      });
+      let start=performance.now();
+      for(const map of textures){
+        if(signal.aborted){releaseModel(rig);signal.throwIfAborted()}
+        renderer.initTexture(map);
+        if(performance.now()-start>5){
+          await new Promise(requestAnimationFrame);
+          start=performance.now();
+        }
+      }
+      if(signal.aborted){releaseModel(rig);signal.throwIfAborted()}
+    }
+    if(reflectionLevels.size)rig.root.traverse(o=>{
+      if(o.material?.isMeshStandardMaterial)reflectionLevels.set(o.material,o.material.envMapIntensity);
+    });
+    lastNight=-1;
+    models.set(id,rig);
+  }
+  async function initialVehicle(){
+    const {signal}=new AbortController();
+    try{await loadCar(state.vehicle,signal)}
+    catch(error){
+      if(state.vehicle==='gt3')throw error;
+      console.warn(error);state.vehicle='gt3';restoreVehicleCamera();
+      await loadCar('gt3',signal);
+    }
     carReady=true;document.body.classList.add('car-ready');
-  }catch(error){console.error(error);failed=true}
-  };document.head.append(modelScript);
-  function inspectCar(value){
+  }
+  initialVehicle().catch(error=>{console.error(error);failed=true});
+  function inspectCar(value,choosing=false){
     touchControls.reset();inspect=Boolean(value)&&carReady;document.body.classList.toggle('inspecting',inspect);
+    pending?.abort();revision++;
+    choosingCar=inspect&&choosing&&!race;
+    preview=null;trimModels(null);
+    $('garagePicker').hidden=!choosingCar;
+    $('driveCar').disabled=choosingCar;
+    $('garageStatus').textContent='';
+    showGarageModel(choosingCar?null:state.vehicle);
     const button=document.getElementById('inspectCar');
     const label=inspect?'Đóng xem xe':'Xem xe';
     button.setAttribute('aria-expanded',String(inspect));button.setAttribute('aria-label',label);button.title=label;
-    if(inspect){pressed.clear();state.velocity=0;orbit=garageOrbit;elevation=.29;zoom=1;zoomCar(1);document.getElementById('leaveGarage').focus()}
+    if(inspect){
+      pressed.clear();state.velocity=0;resetHandling();
+      orbit=choosingCar?state.angle-.18:garageOrbit;
+      elevation=choosingCar ? .145 : .29;zoom=1;zoomCar(1);
+      document.getElementById('leaveGarage').focus();
+    }
     else document.querySelector('#settings summary').focus({preventScroll:true});
     contacts.clear();canvas.style.cursor='';first=true;
+  }
+  for(const button of document.querySelectorAll('[data-vehicle]'))button.onclick=()=>{
+    if(!choosingCar)return;
+    const id=button.dataset.vehicle,token=++revision;
+    pending?.abort();pending=new AbortController();
+    const {signal}=pending;
+    preview=null;trimModels(id);
+    showGarageModel(id);
+    $('driveCar').disabled=true;
+    $('garageStatus').textContent='Đang chuẩn bị xe…';
+    // Only one GLTF decode at a time. Superseded clicks never mount a car.
+    queue=queue.then(async()=>{
+      if(!models.has(id))await new Promise(resolve=>setTimeout(resolve,140));
+      await loadCar(id,signal);
+      if(token!==revision)return;
+      preview=id;first=true;
+      $('garageStatus').textContent='';
+      $('driveCar').disabled=false;
+    }).catch(error=>{
+      if(token!==revision)return;
+      console.error(error);
+      $('garageStatus').textContent='Không tải được xe. Chọn lại để thử.';
+    });
+  };
+  function confirmVehicle(){
+    if(!preview||$('driveCar').disabled)return;
+    state.vehicle=preview;
+    savePreference('vehicle',preview);
+    state.gear=1;state.rpm=idleRPM;state.shift=0;resetHybrid();
+    restoreVehicleCamera();
+  }
+  function showGarageModel(id){
+    for(const button of document.querySelectorAll('[data-vehicle]'))
+      button.setAttribute('aria-pressed',String(button.dataset.vehicle===id));
+    const info=document.querySelector('.garageInfo'),entry=garageCars[id];
+    info.querySelector('.eyebrow').lastChild.textContent=entry?' '+entry.brand:' TRIPLET MOTORSPORT';
+    info.querySelector('h2').textContent=entry?.name??'Chọn xe';
+    info.querySelector('.plateTag').textContent=entry?.tag??'02 GT3   /   03 FORMULA';
+    info.querySelector('small').hidden=id!=='gt3';
+    info.querySelector('#rb22Credit').hidden=!id||id==='gt3';
+    $('modelAuthor').textContent=id==='amg'?'vecarz':'Dave Love SketchFab';
+    $('modelAuthor').href='https://sketchfab.com/models/'+(entry?.model??'39e77243109f4e5cb7134b6f31c8f619');
+    const note=info.querySelector('p');
+    note.textContent=entry?.handling??'Kéo để xoay quanh xe. Cuộn hoặc chụm hai ngón để đổi khoảng cách.';
+    note.hidden=!id;
+    info.querySelector('.garageZoom').hidden=!id;
+    $('driveCar').hidden=!id;
   }
   function zoomCar(factor){
     if(!inspect)return;
@@ -785,6 +1000,13 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   },{passive:false});
   canvas.addEventListener('pointerdown',e=>{
     if(!inspect)return;
+    if(choosingCar&&!preview){
+      const rect=canvas.getBoundingClientRect(),ray=new T.Raycaster();
+      ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},camera);
+      const door=garageDoors.find(({logo})=>ray.intersectObject(logo,false).length);
+      door?.button.click();
+      return;
+    }
     canvas.setPointerCapture(e.pointerId);contacts.set(e.pointerId,new T.Vector2(e.clientX,e.clientY));
   });
   canvas.addEventListener('pointermove',e=>{
@@ -801,9 +1023,11 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   canvas.addEventListener('lostpointercapture',e=>contacts.delete(e.pointerId));
   const carShade=mesh(geometry('shadow',()=>new T.PlaneGeometry(1,1)),shadowMat,0,.132,0,car);
   carShade.rotation.x=-Math.PI/2;carShade.scale.set(2.9,4.0,1);carShade.castShadow=false;
+  const contactPatches=[];
   for(const x of [-.71,.71])for(const z of [-1.08,1.08]){
     const patch=new T.Mesh(geometry('shadow',()=>new T.PlaneGeometry(1,1)),shadowMat);
     patch.position.set(x,.025,z);patch.rotation.x=-Math.PI/2;patch.scale.set(.68,.85,1);car.add(patch);
+    contactPatches.push(patch);
   }
   const view=new T.Vector3(),target=new T.Vector3(),eye=new T.Vector3();
   const ray=new T.Raycaster(),pointer=new T.Vector2();
@@ -825,7 +1049,9 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     if(object.userData.area)openArea(object.userData.area);
     else{if(enabled&&engine?.context.state!=='running')initAudio();letters.tap(object,state);playImpact(2,'crate')}
   });
-  const weather=createCoastalWeather(T,scene,sun,hemi,material(C.road),moonDirection);
+  const sky=new T.Group();
+  scene.add(sky);
+  const weather=createCoastalWeather(T,sky,sun,hemi,material(C.road),moonDirection);
   const headlights=new T.SpotLight(0xdce9ff,0,21,.47,.62,1.6);
   headlights.position.set(0,.73,-1.77);headlights.target.position.set(0,.05,-9);
   car.add(headlights,headlights.target);
@@ -843,7 +1069,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   const lanterns=[];
   for(const [px,pz] of [[-4.9,-10.6],[-17.5,-9.8],[-23.5,3.9],[-5.2,6.5],[3.1,11],[10.6,-3.9],[29.9,15],[29.8,35],[15,51],[-13.8,45],[-19.5,28],
     [43.5,16.7],[51.6,18.5],[46.2,65],[38.1,58.8],[32.2,58.7],[8.7,59.5],[-3.5,77.2],[-10.5,92],[-31.1,53.7],[-35.2,66.8],[16,102],
-    ...Array.from({length:Math.floor((gpGate-132)/12)},(_,i)=>[i%2?5.34:-5.34,121+i*12])]){
+    ...gpLanterns]){
     const position=roadsidePosition(px,pz,.36);
     if(!position)continue;
     const [x,z]=position;
@@ -872,7 +1098,9 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   let lastNight=-1,lastInspect=false;
   // Raise the garage camera when nearby scenery crosses its line of sight to the car.
   const cameraObstacles=[
-    ...buildingBounds,
+    // Enclose the corners of the rectangular garage in the camera ellipse.
+    ...buildingBounds.map(([x,z,rx,rz,h])=>x===garageSite.x&&z===garageSite.z?
+      [x,z,rx*Math.SQRT2,rz*Math.SQRT2,h]:[x,z,rx,rz,h]),
     ...swayingTrees.map(({x,z,size,leaves})=>[x,z,1.67*size,1.52*size,4*size,leaves])
   ];
   function clearCameraSightline(position, hideCanopies){
@@ -894,6 +1122,8 @@ async function createIsland(canvas, reportProgress, afterPaint) {
   }
   const pitchAxis=new T.Vector3(),carOrigin=new T.Vector3();
   let previous=0,first=true,oldWidth=0,oldHeight=0,highSpeed=0;
+  let formulaTurn=0,formulaRush=0,gtRush=0;
+
   const trackSkyLight=new T.Color(0xe5f1ff),trackBounce=new T.Color(0xc2cad8);
   const reduced=reducedMotion;
   let shadowX=Infinity,shadowZ=Infinity;
@@ -901,44 +1131,94 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     const dt=Math.min(.10,Math.max(0,(t-previous)/1000));previous=t;
     const width=canvas.clientWidth,height=canvas.clientHeight,aspect=width/Math.max(1,height);
     if(width!==oldWidth||height!==oldHeight){applyResolution();renderer.setSize(width,height,false);oldWidth=width;oldHeight=height;first=true}
-    // Keep the same scene and reveal the circuit before it enters view.
-    if(state.z>15&&!circuit)circuit=createCircuit(T,scene,material(C.road),material(C.grass));
-    if(circuit)circuit.root.visible=state.z>15;
     const mobile=aspect<.88;
     const seated=driving&&!inspect&&cockpitEnabled;
+    const id=choosingCar?preview:state.vehicle;
+    const rig=models.get(id),formula=isFormulaCar(id)?rig:null;
+    const isFormula=!!formula,isAMG=id==='amg',porsche=id==='gt3';
+    car.visible=!!rig;
+    for(const model of models.values())model.root.visible=model===rig;
+    if(isAMG)rig.update(state,wheelTravel,seated);
+    for(const patch of contactPatches){
+      const {x,z}=patch.position;
+      if(formula){
+        const {pivot}=formula.wheels.find(w=>w.front===(z<0)&&w.side===Math.sign(x));
+        patch.position.set(pivot.position.x,.025,pivot.position.z);
+      }else patch.position.set(Math.sign(x)*(isAMG?.86:.71),.025,Math.sign(z)*(isAMG?(z<0?1.404:1.226):1.08));
+    }
     // Keep the driver's eye and chassis rigidly aligned. Only the exterior
     // view uses decorative roll, impact shake and slip-angle animation.
-    if(gt3)animateGT3(gt3,dt,wheelTravel,state,!!race,driving&&!inspect,reduced.matches||seated,
+    if(porsche)animateGT3(gt3,dt,wheelTravel,state,!!race,driving&&!inspect,reduced.matches||seated,
       race?0:impactStrength*.06*Math.sin(t*.035));
     const fast=race&&driving&&!inspect&&!reduced.matches;
+    // Both GT cars get the same progressive chase-camera response. Smooth
+    // the acceleration cue so the field of view doesn't jump on gear changes.
+    const gtChase=fast&&!isFormula&&!seated;
+    const speedShare=gtChase?Math.min(1,Math.abs(state.velocity)/trackCar().limit):0;
+    gtRush=gtChase?T.MathUtils.lerp(gtRush,Math.min(1,speedShare*(1.48-.48*speedShare)
+      +.15*T.MathUtils.clamp(state.acceleration/8,0,1)),1-Math.exp(-dt*5)):0;
     highSpeed=fast?T.MathUtils.lerp(highSpeed,T.MathUtils.smoothstep(state.velocity,200/3.6,trackTopSpeed),1-Math.exp(-dt*6)):0;
     // The GP asphalt starts before the timing gate. Raise the tyres and their
     // contact shadows together so the new surface doesn't clip through them.
-    const roadHeight=race?.height??.1*T.MathUtils.smoothstep(state.z,gpGate-50,gpGate-34);
-    car.position.set(state.x,.075+roadHeight,-state.z);car.rotation.set(race?.pitch??0,-state.angle,0,"YXZ");
-    if(seated&&!cockpit)cockpit=createCockpit(T,gt3.model,car,scene);
-    cockpit?.update(seated,state,t);
+    const suspension=isFormula?formula.settle(state,race?null:islandSurface):0;
+    const roadHeight=race?.height??(isFormula?suspension:isAMG?islandSurface(state.x,state.z):0);
+    if(isFormula)for(const patch of contactPatches){
+      const {x,z}=patch.position;
+      const w=formula.wheels.find(w=>w.front===(z<0)&&w.side===Math.sign(x));
+      patch.position.y=-.071+(race?0:w.surface-roadHeight);
+    }
+    car.position.set(state.x,.075+roadHeight,-state.z);car.rotation.set(race?.pitch??0,-state.angle,race?.bank??0,"YXZ");
+    if(seated&&porsche&&!cockpit)cockpit=createCockpit(T,gt3.model,car,scene);
+    cockpit?.update(seated&&porsche,state,t);
+    if(isFormula){
+      const effects=driving&&!inspect&&!seated&&!reduced.matches;
+      formulaTurn=effects?T.MathUtils.lerp(formulaTurn,Math.tanh(state.yawRate*state.velocity/23),1-Math.exp(-dt*9)):0;
+      formulaRush=effects?T.MathUtils.lerp(formulaRush,Math.min(1,Math.abs(state.velocity)/(race?trackTopSpeed:topSpeed)),1-Math.exp(-dt*5)):0;
+      formula.update(seated,state,wheelTravel,formulaTurn);
+    }
     let fov=37,near=.1;
-    if(inspect){
-      const distance=Math.max(6.15,6.9/aspect)*zoom,heading=orbit+Math.PI-state.angle;
-      target.set(state.x,.80,-state.z);
+    if(choosingCar&&!preview){
+      target.set(garageSite.x,1.5,-garageSite.z+2.9);
+      eye.set(garageSite.x,2.9,target.z+12);
+      fov=Math.max(37,2*Math.atan(.64/aspect)*180/Math.PI);
+    }else if(inspect){
+      const distance=Math.max(preview?8.35:6.15,(preview&&!mobile?13.8:9.8)/aspect)*zoom,heading=orbit+Math.PI-state.angle;
+      target.set(state.x,(preview?1.22:isFormula ? .54 : .80)+roadHeight,-state.z);
       eye.set(Math.sin(heading)*Math.cos(elevation),Math.sin(elevation),-Math.cos(heading)*Math.cos(elevation)).multiplyScalar(distance).add(target);
+    }else if(seated&&isFormula){
+      car.updateMatrixWorld(true);
+      const spec=formulaRigs[id];
+      eye.set(...spec.eye).applyMatrix4(car.matrixWorld);
+      target.set(0,-.4,-15).applyMatrix4(car.matrixWorld);
+      fov=T.MathUtils.clamp(2*Math.atan(formula.cockpitLens/aspect)*180/Math.PI,57,108);
+      near=.085;
+    }else if(isFormula&&podEnabled){
+      car.updateMatrixWorld(true);
+      eye.set(0,1.285,.296).applyMatrix4(car.matrixWorld);
+      target.set(0,-1.87,-15).applyMatrix4(car.matrixWorld);
+      fov=T.MathUtils.clamp(2*Math.atan(1.18/aspect)*180/Math.PI,63,107);
+      near=.075;
+    }else if(seated&&isAMG){
+      car.updateMatrixWorld(true);
+      eye.set(-.399,.871,.54).applyMatrix4(car.matrixWorld);
+      target.set(-.399,-1.18,-15).applyMatrix4(car.matrixWorld);
+      fov=T.MathUtils.clamp(2*Math.atan(1.20/aspect)*180/Math.PI,62,96);
+      near=.14;
     }else if(seated){
       // The left seat and dashboard share the same model transform.
       gt3.model.updateWorldMatrix(true,false);
       const local=gt3.model.matrixWorld;
-      const narrow=T.MathUtils.smoothstep(1-aspect,0,.55);
-      eye.set(.305+.032*narrow,1.052-.021*narrow,-.204-.038*narrow).applyMatrix4(local);
-      target.set(.337*narrow-.07,-1.15-.54*narrow,14.8).applyMatrix4(local);
+      eye.set(.34,1.05,-.325).applyMatrix4(local);
+      target.set(.34,-.96,15).applyMatrix4(local);
       // The car's transform already includes road grade.
-      fov=T.MathUtils.clamp(2*Math.atan(1.015/aspect)*180/Math.PI,55,95);
-      near=.045;
+      fov=T.MathUtils.clamp(2*Math.atan(1.18/aspect)*180/Math.PI,61,96);
+      near=.055;
     }else if(driving){
       // Ease the chase view behind the turn, keeping the horizon level.
       const portrait=T.MathUtils.clamp((1-aspect)/.5,0,1);
-      const rush=gt3?.speedEffect??0;
-      const follow=state.angle-(gt3?.turn??0)*(.085+.105*rush);
-      const distance=7.4+1.8*portrait,height=3.25+1.05*portrait-.32*rush;
+      const rush=isFormula?formulaRush:race?gtRush:porsche?gt3.speedEffect:0;
+      const follow=state.angle-(isFormula?formulaTurn:porsche?gt3.turn:0)*(.085+.105*rush);
+      const distance=(isFormula?6.45:7.4)+1.8*portrait,height=(isFormula?2.65:3.25)+1.05*portrait-.32*rush;
       const dx=Math.sin(state.angle),dz=-Math.cos(state.angle);
       eye.set(state.x-Math.sin(follow)*distance,height,-state.z+Math.cos(follow)*distance);
       target.set(state.x+dx*3,.65,-state.z+dz*3);
@@ -950,7 +1230,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
       eye.set(5.4*offset,5.15*offset,8+7.7*offset);
       target.set(mobile?-1.64:-2.15,mobile?2.85:2.15,mobile?7.4:5.6);
     }
-    if(roadHeight&&!seated){
+    if(roadHeight&&!seated&&!inspect&&!(isFormula&&podEnabled)){
       // Rotate the fixed chase rig along the local grade.
       const pitch=race?.pitch??0,axis=pitchAxis.set(Math.cos(state.angle),0,Math.sin(state.angle));
       const base=carOrigin.set(state.x,0,-state.z);
@@ -966,10 +1246,11 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     else for(const {leaves} of swayingTrees)leaves.visible=true;
     camera.near=near;
     camera.aspect=aspect;camera.fov+=(fov-camera.fov)*blend;
-    if(inspect)camera.setViewOffset(width,height,mobile?0:-width*.13,mobile?height*.12:0,width,height);
+    if(choosingCar&&!preview)camera.setViewOffset(width,height,0,height*.10,width,height);
+    else if(inspect)camera.setViewOffset(width,height,mobile?0:-width*.165,mobile?height*.22:0,width,height);
     else if(camera.view?.enabled)camera.clearViewOffset();
     camera.up.set(0,1,0);
-    if(seated)camera.up.transformDirection(gt3.model.matrixWorld);
+    if(seated||isFormula&&podEnabled&&!inspect)camera.up.transformDirection(!porsche?car.matrixWorld:gt3.model.matrixWorld);
     camera.updateProjectionMatrix();camera.lookAt(view);
     if(renderer.shadowMap.enabled&&Math.hypot(state.x-shadowX,state.z-shadowZ)>23){
       shadowX=state.x;shadowZ=state.z;
@@ -979,8 +1260,8 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     }
     weather.update(dt,camera,lightEffects,camera.position.distanceTo(view));
     // Weather restores the island lighting every frame, including on exit.
-    const trackBlend=race?1:T.MathUtils.smoothstep(state.z,135,gpGate-20);
-    if(circuit)circuit.illuminate(weather.night,highSpeed);
+    const trackBlend=race?1:0;
+    race?.illuminate(weather.night,highSpeed,weather.rain);
     if(trackBlend){
       hemi.color.lerp(trackSkyLight,trackBlend);
       hemi.groundColor.lerp(trackBounce,trackBlend);
@@ -1014,7 +1295,7 @@ async function createIsland(canvas, reportProgress, afterPaint) {
         const lamp=studio[i],angle=orbit+Math.PI-state.angle+lamp.angle;
         light.position.set(state.x+Math.sin(angle)*lamp.radius,lamp.y,-state.z-Math.cos(angle)*lamp.radius);
         light.color.set(lamp.color);light.distance=10;
-        light.intensity=lamp.power*Math.min(1,weather.night+weather.rain*.5);
+        light.intensity=lamp.power*(preview?1.45:Math.min(1,weather.night+weather.rain*.5));
         light.visible=light.intensity>.1;
         return;
       }
@@ -1033,15 +1314,16 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     });
     headlights.distance=42+trackBlend*20;
     headlights.intensity=weather.night*105+weather.rain*18;
-    headlights.visible=headlights.intensity>1;
+    headlights.visible=!isFormula&&headlights.intensity>1;
     beaconLight.intensity=weather.night*13;
-    beaconLight.visible=weather.night>.06;
+    beaconLight.visible=!race&&weather.night>.06;
     flashMat.opacity=.12+weather.night*.24;
     scene.fog=weather.fog;
     scene.background=weather.fog.color;
+    const rearLights=porsche&&gt3.rearLights;
     if(rearLights){
       rearLights.front.value=lamps;
-      rearLights.brake.value=state.brake?1:0;
+      rearLights.brake.value=!isFormula&&state.brake?1:0;
       rearLights.running.value=.84+weather.night*.46;
     }
     rotor.rotation.z=.34+(reduced.matches?0:t*.00057);
@@ -1049,10 +1331,9 @@ async function createIsland(canvas, reportProgress, afterPaint) {
     if(!race)animateWorld(dt,t);
     touchControls.alignGuide();
     if(compileOnly)return renderer.compileAsync(scene,camera);
-    if(cockpit){
-      const mirrorHz=quality==='high'?60:lightEffects?30:20;
-      cockpit.rearView(renderer,t,seated,Math.abs(state.velocity)>.1,mirrorHz);
-    }
+    const mirrorHz=quality==='high'?60:lightEffects?30:20;
+    cockpit?.rearView(renderer,t,porsche&&seated,Math.abs(state.velocity)>.1,mirrorHz);
+    rig?.rearView?.(renderer,t,seated,Math.abs(state.velocity)>.1,mirrorHz);
     renderer.render(scene,camera);
   }
   const sunOffset=new T.Vector3(-22,36,20);
@@ -1064,8 +1345,60 @@ async function createIsland(canvas, reportProgress, afterPaint) {
       shadowX=Infinity;
     }
   }
-  let circuit;
-  return {getCircuit(){return circuit??=createCircuit(T,scene,material(C.road),material(C.grass))},render,setGraphics,inside:insideShore,bump,weather,zoomCar,touchControls,letters,mapTrees,
+  // Swap only the world geometry. The renderer, weather and car rigs are shared
+  // so returning to the island restores the same scene and prop positions.
+  const islandWorld=new T.Group();
+  islandWorld.name='Triplet Island';
+  const shared=new Set([sky,car,sun,sun.target,hemi,...lanternLights]);
+  for(const object of [...scene.children])if(!shared.has(object))islandWorld.add(object);
+  scene.add(islandWorld);
+  const circuitWorlds=new Map();
+  let activeCircuitWorld,modelRequest;
+  function prepareCircuit(){
+    if(!modelRequest)modelRequest=(async()=>{
+      const response=await fetch($('yasModelAsset').href,{signal:AbortSignal.timeout(45000)});
+      if(!response.ok)throw Error('Yas Marina HTTP '+response.status);
+      const payload=await response.blob();
+      const signature=new Uint8Array(await payload.slice(0,2).arrayBuffer());
+      const bytes=signature[0]===0x1f&&signature[1]===0x8b?
+        await new Response(payload.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():
+        await payload.arrayBuffer();
+      const {scene:model}=await loader.parseAsync(bytes,'');
+      if(!model.getObjectByName('Object_40'))throw Error('Yas Marina road mesh is missing');
+      const {scale,yaw,position}=yasMarinaModel;
+      model.scale.multiplyScalar(scale);
+      model.rotation.y=yaw;
+      model.position.fromArray(position);
+      model.traverse(object=>{
+        if(object.isMesh)object.receiveShadow=true;
+      });
+      return model;
+    })().catch(error=>{
+      modelRequest=null;
+      throw error;
+    });
+    return modelRequest;
+  }
+  function enterCircuit(model){
+    const key=Boolean(model);
+    if(!circuitWorlds.has(key)){
+      const world=new T.Group();
+      circuitWorlds.set(key,{world,course:createCircuit(T,world,material(C.road),model)});
+    }
+    const {world,course}=circuitWorlds.get(key);
+    activeCircuitWorld=world;
+    scene.remove(islandWorld);
+    scene.add(world);
+    shadowX=Infinity;
+    return course;
+  }
+  function leaveCircuit(){
+    scene.remove(activeCircuitWorld);
+    activeCircuitWorld=null;
+    scene.add(islandWorld);
+    shadowX=Infinity;
+  }
+  return {prepareCircuit,enterCircuit,leaveCircuit,render,setGraphics,inside:insideShore,bump,weather,zoomCar,touchControls,letters,mapTrees,confirmVehicle,
     snapCamera(){first=true;grass.resetTrail();touchControls.reset()},
     get failed(){return failed},blocked(x,z){return solidProps.some(([cx,cz,r])=>(x-cx)**2+(z-cz)**2<(r+.55)**2)},inspectCar,get inspecting(){return inspect},get ready(){return carReady},get loadedSurfaces(){return loadedSurfaces},get sceneReady(){return sceneryReady&&carReady}};
 }

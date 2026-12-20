@@ -120,7 +120,8 @@ function buildIslandInteractions(T,scene,renderer){
     }
     g.fillStyle='#fff8ee';g.font='bold 57px Arial';g.textAlign='center';g.textBaseline='middle';
     g.fillText(area.title.toLocaleUpperCase('vi'),256,171,446);
-    g.fillStyle=color;g.font='bold 32px Arial';g.fillText('BẤM ĐỂ XEM',256,240);
+    const garage=area.kind==='landmark'&&landmarks[area.index]===garageSite;
+    g.fillStyle=color;g.font='bold 32px Arial';g.fillText(garage?'CHỌN XE':'BẤM ĐỂ XEM',256,240);
 
     const plate=new T.Mesh(new T.PlaneGeometry(area.width,area.depth),
       new T.MeshBasicMaterial({map:texture(art),toneMapped:false}));

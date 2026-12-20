@@ -388,7 +388,7 @@ function mountGT3Wheels(T,model,calipers,brakeParts,wheelMotion,modelScale,wheel
 function animateGT3(rig,dt,travel,driver,onTrack,active,reduced,impact){
   const {body,holder,wheels}=rig;
   const velocity=active?driver.velocity:0,speed=Math.abs(velocity);
-  const steer=active?driver.steer:0,rate=steeringRate(velocity,steer,onTrack);
+  const steer=active?driver.steer:0,rate=active?(driver.yawRate??steeringRate(velocity,steer,onTrack)):0;
   const acceleration=dt>0?(velocity-rig.lastVelocity)/dt:0;
   rig.lastVelocity=velocity;
   const smooth=(from,to,hz)=>from+(to-from)*(1-Math.exp(-hz*dt));

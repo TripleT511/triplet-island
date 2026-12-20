@@ -25,17 +25,6 @@ body:not(.driving) .speed{display:none}
  width:var(--dash-width);pointer-events:none;filter:drop-shadow(0 3px 5px #05071566)
 }
 .speed svg{display:block;width:100%;height:auto;text-anchor:middle;fill:white;font-variant-numeric:tabular-nums}
-.speed .dialUnit{font:800 13px var(--body);letter-spacing:1.5px;fill:#c9cedc}
-#engineRPM{font:italic 800 38px var(--display)}
-#speed{font:italic 800 50px var(--display)}
-#gear{font:italic 800 86px var(--display)}
-#shiftLights circle{fill:var(--led);fill-opacity:.23}
-#shiftLights circle.lit{fill-opacity:1;filter:drop-shadow(0 0 2px var(--led))}
-#shiftLights.shiftNow circle{fill:#9baaff;fill-opacity:1}
-#shiftLights.shiftNow~#gear{fill:#a5c5ff}
-@media(prefers-reduced-motion:no-preference){
- #gasMeter,#brakeMeter{transition:stroke-dashoffset 65ms linear}
-}
 .keys{background:#fff9e9d9;border-color:#8ca59955;font-size:11px;box-shadow:none}.zone{top:79px}
 .plateTag{display:inline-block;margin-top:2px;padding:3px 10px;background:#fdfbf1;border:1px solid #587165;border-radius:4px;color:#242e29;font:700 14px var(--body);letter-spacing:.045em}
 @media(max-width:760px){.zone{top:61px}}
@@ -117,11 +106,7 @@ body:not(.driving):not(.inspecting) main:before,body.inspecting main:before{back
 .intro h1 strong{margin:0}
 @media(max-width:760px){.garageInfo{padding:12px 15px;left:4%;right:4%;bottom:14px;max-width:none}.garageInfo h2{font-size:32px;margin:5px 0}.garageInfo p{font-size:12px;margin:6px 0}.garageInfo .garageZoom{display:inline-flex;margin:0 4px 0 0;vertical-align:middle}.garageInfo small{margin-top:6px}}
 
-.night{--night-panel:#30273de8;--night-line:#cdaec447}
-.night header nav,.night .tools button,.night .weatherControl summary,.night .weatherOptions,.night .intro,.night .garageInfo,.night .keys,.night .zone,.night #touch{background:var(--night-panel);color:#fff0d9;border-color:var(--night-line)}
-.night .intro h1,.night .intro h1 strong,.night #weatherIcon{color:#f9ddb3}
-.night .tools #inspectCar,.night .intro #start{background:#ebbd79;color:#392a32;border-color:#d4a76d}
-.night header nav button:hover,.night header .weatherOptions button:is([aria-pressed=true],:hover){background:#594259}
+.night #touch{background:var(--race-panel);color:white;border-color:var(--race-line)}
 
 .settingsControl{position:relative}
 .settingsControl summary{display:flex;align-items:center;justify-content:center;gap:7px;list-style:none;cursor:pointer;height:39px;padding:0 13px;border:1px solid var(--border);background:#214a44;color:#fff9e9;border-radius:24px;font-size:13px;box-shadow:0 2px 8px #244d3914}
@@ -132,38 +117,36 @@ body:not(.driving):not(.inspecting) main:before,body.inspecting main:before{back
 .settingsPanel select,.settingsPanel #audio{width:auto;min-width:65px;height:32px;padding:0 9px;border:1px solid #839f9580;border-radius:8px;background:#edf1df;color:inherit;font:inherit;cursor:pointer;box-shadow:none}
 .settingsPanel #audio[aria-checked="true"]{background:#dcebd0;color:#244b35}
 .settingsPanel #respawn{grid-column:1/-1;justify-content:flex-start;border-radius:8px;height:33px;padding:0 9px;box-shadow:none}
-.night .settingsPanel{background:var(--night-panel);color:#fff0d9;border-color:var(--night-line)}
-.night .settingsPanel select,.night .settingsPanel #audio{background:#5a4358;color:#fff0d9}
-.night .settingsPanel #audio[aria-checked="true"]{background:#d3b984;color:#332c35}
 
 @media(max-width:760px){.settingsControl summary{height:34px;padding:0 9px}}
 @media(max-width:405px){.settingsControl summary b{display:none}}
 
 :root{
-  --race-panel:#091630;
-  --race-raised:#172f5d;
-  --race-line:#344e7c;
-  --race-text:#f9fbff;
-  --race-muted:#bbccec;
-  --race-highlight:#eaf2ff;
-  --race-accent:#3685ff;
-  --race-gold:#ffcf41;
-  --race-action:#ecf3ff;
-  --race-navy:linear-gradient(125deg,#152e60,#07132e 80%);
+  --race-panel:#0c101b;
+  --race-raised:#1c2332;
+  --race-line:#364055;
+  --race-text:#f8faff;
+  --race-muted:#afbdd3;
+  --race-highlight:#fff;
+  --race-accent:#ff414a;
+  --race-action:#df202e;
+  --race-surface:linear-gradient(120deg,#1a2130,#121722);
+  --race-dialog:radial-gradient(ellipse at 95% -20%,#511e29,transparent 49%),var(--race-panel);
+  --race-selected:linear-gradient(115deg,#391d29 80%,#52212d 80%);
 }
 button:focus-visible,a:focus-visible,summary:focus-visible{outline-color:var(--race-highlight)}
 header nav,header .tools>button,.tools #inspectCar,.weatherControl summary,.settingsControl summary,
 .night header nav,.night .tools>button,.night .weatherControl summary,.night .settingsControl summary{
-  color:var(--race-text);background:var(--race-navy);border:1px solid #ffffff47;border-radius:4px 11px;
+  color:var(--race-text);background:var(--race-surface);border:1px solid var(--race-line);border-radius:5px;
   box-shadow:0 3px #100f11,0 6px 14px #1e101738;
 }
 header nav{gap:3px;padding:4px}
-header nav button{border-radius:11px;padding:6px 12px;white-space:nowrap;display:flex;align-items:center;gap:8px}
-header nav button::before{content:"";width:3px;height:11px;transform:skewX(-20deg);background:#76a1e7}
+header nav button{color:var(--race-text);font:italic 800 17px/1 var(--display);text-transform:uppercase;border-radius:4px;padding:6px 12px;white-space:nowrap;display:flex;align-items:center;gap:8px}
+header nav button::before{content:"";width:3px;height:11px;transform:skewX(-20deg);background:var(--race-accent)}
 header nav button:is(:hover,:focus-visible)::before{background:var(--race-accent)}
 header nav button:hover,.night header nav button:hover{background:var(--race-raised);color:var(--race-highlight)}
-header .tools #menu,header .tools #inspectCar,.night header .tools #inspectCar{
-  color:var(--race-text);background:var(--race-navy);border-color:#ffffff47
+header .tools #inspectCar,.night header .tools #inspectCar{
+  color:var(--race-text);background:var(--race-surface);border-color:#ffffff47
 }
 .tools>button.toolIcon,.tools .toolIcon,.tools .weatherControl summary{
   display:grid;place-items:center;width:42px;height:42px;padding:0;
@@ -220,8 +203,8 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
 .settingsPanel #audio[aria-checked=true],.night .settingsPanel #audio[aria-checked=true]{color:var(--race-highlight)}
 .intro,.night .intro{
   overflow:hidden;isolation:isolate;padding:22px 26px 24px;width:min(330px,34vw);border:1px solid #fff2d347;
-  border-left:3px solid var(--race-accent);border-radius:3px 18px 3px 3px;color:var(--race-text);
-  background:linear-gradient(112deg,#08132efa 20%,#183b78f5);
+  border-top:3px solid var(--race-accent);border-radius:6px;color:var(--race-text);
+  background:var(--race-dialog);
   box-shadow:0 14px 38px #19152060;
 }
 .intro p{margin:0 0 4px;color:var(--race-muted);font:600 12px/1.45 var(--body)}
@@ -239,18 +222,18 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
 }
 .intro::after{
   content:"";position:absolute;bottom:20px;right:20px;width:26px;height:9px;transform:skewX(-28deg);
-  background:linear-gradient(90deg,#377aef 18%,transparent 18% 30%,#87b8ff 30% 48%,transparent 48% 60%,var(--race-gold) 60%);
+  background:linear-gradient(90deg,var(--race-accent) 18%,transparent 18% 30%,var(--race-accent) 30% 48%,transparent 48% 60%,#ffb9bc 60%);
 }
 @media(max-width:760px),(max-height:550px){.intro::after{display:none}}
 .intro #start,.night .intro #start,#panel .action,.garageInfo #driveCar{
-  padding:8px 12px;border:1px solid #eef0f4;background:var(--race-action);color:#0a1b40;
-  box-shadow:none;border-radius:3px 9px 3px 3px;font:800 13px/1.4 var(--body);
+  padding:8px 12px;border:1px solid #eef0f4;background:var(--race-action);color:white;
+  box-shadow:none;border-radius:4px;border-color:var(--race-accent);font:italic 800 17px/1.2 var(--display);text-transform:uppercase;
 }
 .intro #start{padding:9px 14px}
 .intro #start svg{width:16px}
 .launchName em{color:var(--race-highlight);text-shadow:2px 3px 0 #a6342e}
 .zone,.night .zone,.keys,.night .keys{
-  color:var(--race-text);background:var(--race-navy);border:1px solid #ffffff38;border-radius:3px 11px 3px 3px;
+  color:var(--race-text);background:var(--race-surface);border:1px solid #ffffff38;border-radius:5px;
   box-shadow:0 4px 14px #08091033;
 }
 .zone,.night .zone{
@@ -259,14 +242,14 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
 }
 .zone i,.night .zone i{
   width:4px;height:12px;flex:none;margin-right:5px;background:#eeeef1;
-  transform:skewX(-23deg);box-shadow:6px 0 #418dff;
+  transform:skewX(-23deg);box-shadow:6px 0 var(--race-accent);
 }
 #zoneText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .driving .keys kbd,.night .keys kbd{
-  border-color:var(--race-line);background:#1a376b;color:var(--race-text);border-radius:3px;
+  border-color:var(--race-line);background:var(--race-raised);color:var(--race-text);border-radius:3px;
 }
 .eyebrow i{background:var(--race-accent);border-radius:1px;transform:rotate(45deg)}
-.keys kbd,#areaAction kbd{color:var(--race-highlight);background:#0e2045;border-color:#385a93}
+.keys kbd,#areaAction kbd{color:var(--race-highlight);background:var(--race-raised);border-color:var(--race-line)}
 #map{height:auto;touch-action:manipulation}
 #mini{display:block;width:100%;height:auto;border-radius:0}
 .zone{left:3.6%;right:auto}
@@ -280,22 +263,22 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
 #areaAction{
   position:absolute;left:50%;bottom:58px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;
   width:max-content;max-width:74vw;min-height:44px;padding:7px 15px;border:1px solid #eef0f4;border-radius:5px;
-  background:var(--race-action);color:#0a1b40;font-weight:800;font-size:13px;box-shadow:0 4px 16px #13131e65;
+  background:var(--race-action);color:white;font-weight:800;font-size:13px;box-shadow:0 4px 16px #13131e65;
 }
 #areaAction[hidden],.inspecting #areaAction{display:none}
 #areaAction:active{transform:translate(-50%,1px)}
 #panel,#panel.atlasOpen,.garageInfo,.night .garageInfo{
   color:var(--race-text);border:1px solid var(--race-line);border-top:3px solid var(--race-accent);
-  border-radius:19px;background:var(--race-navy);
+  border-radius:6px;background:var(--race-dialog);
   box-shadow:0 24px 70px #0d0d18ac;
 }
-#panel::backdrop{background:#030a2099;backdrop-filter:blur(5px)}
+#panel::backdrop{background:#040712c9;backdrop-filter:none}
 #panel p,.garageInfo p{color:#d9e4fb}
 #panel h2{font-size:clamp(37px,5.5vw,51px);letter-spacing:-.02em}
 #panel .eyebrow,.garageInfo .eyebrow{color:var(--race-highlight);text-transform:uppercase}
 #panel.driverCard{
   width:min(574px,94vw);padding:19px 23px 21px;border-top-color:var(--race-accent);
-  background:radial-gradient(ellipse at 102% 0%,#1b3973 0%,transparent 63%),#08132e;
+  background:var(--race-dialog);
 }
 .driverHeader{
   display:flex;align-items:center;gap:10px;min-height:37px;margin:0 52px 13px 0;color:#eef0f4;
@@ -307,7 +290,7 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
 }
 .driverHero{
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);overflow:hidden;isolation:isolate;
-  border:1px solid var(--race-line);border-radius:5px;background:linear-gradient(130deg,#21498e 9%,#112e68 59%,#091938);
+  border:1px solid var(--race-line);border-radius:5px;background:var(--race-surface);
 }
 .driverPortrait{
   position:relative;min-height:230px;margin-right:-18px;isolation:isolate;background:var(--race-accent);
@@ -325,28 +308,28 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
 }
 .driverIdentity::before{
   content:"";position:absolute;inset:0;z-index:-1;
-  background:linear-gradient(126deg,transparent 24%,#ffffff12 24% 37%,transparent 37% 40%,#3685ffc9 40% 43%,transparent 43%);
+  background:linear-gradient(126deg,transparent 24%,#ffffff12 24% 37%,transparent 37% 40%,#ff414ac9 40% 43%,transparent 43%);
   mask-image:linear-gradient(#000,transparent 93%);
 }
 .driverNumber{
   font:italic 800 clamp(65px,17vw,120px)/.74 var(--display);padding:5px 10px 10px 0;margin:0 0 10px;
   color:var(--race-text);letter-spacing:-.045em;
 }
-.driverRole{font:700 10px/1 var(--body);color:var(--race-gold);text-transform:uppercase;letter-spacing:.12em}
+.driverRole{font:700 10px/1 var(--body);color:#ffb9bc;text-transform:uppercase;letter-spacing:.12em}
 #panel .driverIdentity h2{font-size:clamp(28px,6.3vw,48px);line-height:.84;margin:6px 0 0;overflow-wrap:normal}
 .driverIdentity h2 strong{display:block;color:var(--race-text)}
 .driverSpecs{display:grid;grid-template-columns:1fr 1fr;margin:10px 0;gap:6px}
-.driverSpecs div{background:var(--race-raised);border:1px solid var(--race-line);border-left:3px solid #4488ff;border-radius:4px;padding:8px 10px}
+.driverSpecs div{background:var(--race-raised);border:1px solid var(--race-line);border-left:3px solid var(--race-accent);border-radius:4px;padding:8px 10px}
 .driverSpecs dt{font-size:10px;color:var(--race-muted);margin-bottom:2px}
 .driverSpecs dd{font-size:13px;font-weight:700;margin:0}
 #panel.driverCard p{margin:12px 0 0;font-size:13px}
 .stationFooter{display:flex;justify-content:flex-end;margin-top:18px;border-top:1px solid var(--race-line);padding-top:14px}
 #panel .stationFooter .action{
-  margin:0;color:white;background:#1454c6;border-color:#4285f5
+  margin:0;color:white;background:var(--race-action);border-color:var(--race-accent)
 }
-#panel .stationFooter .action:is(:hover,:focus-visible){background:#104ab3}
+#panel .stationFooter .action:is(:hover,:focus-visible){background:#f02a39}
 #panel .eyebrow{margin-right:42px;color:var(--race-muted)}
-#panel .eyebrow i{box-shadow:4px 0 var(--race-gold);transform:skewX(-22deg);height:12px;width:5px}
+#panel .eyebrow i{box-shadow:4px 0 #ffb9bc;transform:skewX(-22deg);height:12px;width:5px}
 #panel .stationTitle{margin:18px 0 14px;font:italic 800 clamp(33px,6vw,49px)/1 var(--display);text-transform:uppercase}
 .projectTech{display:flex;gap:8px}
 .projectTech span{padding:6px 10px;color:var(--race-text);background:var(--race-raised);border-left:2px solid var(--race-accent);font:600 12px var(--mono)}
@@ -370,11 +353,11 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
 /* Island atlas and map controls */
 #panel.atlasOpen{
  width:min(95vw,900px,max(560px,calc(132svh - 268px)));max-height:94svh;overflow:auto;
- padding:16px 18px 12px;border:1px solid var(--race-line);border-radius:22px;
- background:var(--race-navy);
+ padding:16px 18px 12px;border:1px solid var(--race-line);border-top:3px solid var(--race-accent);border-radius:6px;
+ background:var(--race-dialog);
  box-shadow:0 20px 65px #06070b88;color:var(--race-text)
 }
-#panel.atlasOpen #close{top:14px;right:15px;background:#173364;border:1px solid #ffffff47;border-radius:50%;color:#eef0f4;width:34px;height:34px}
+#panel.atlasOpen #close{top:14px;right:15px;background:var(--race-raised);border:1px solid #ffffff47;border-radius:50%;color:#eef0f4;width:34px;height:34px}
 .atlasHeading,.atlasNavigate,.atlasFooter,.atlasFooter button:not([hidden]),.atlasNavigate button{
  display:flex;align-items:center;gap:10px
 }
@@ -423,7 +406,7 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
 .atlasNavigate svg,.atlasFooter svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;fill:none}
 .atlasNavigate button{justify-content:center;gap:7px;padding:11px 16px;white-space:nowrap;border-radius:13px;font:800 14px var(--body);color:#241916}
 #atlasGuide{color:white;background:var(--race-raised);border:1px solid #646671}
-#atlasJump{background:var(--race-action);border:1px solid white}
+#atlasJump{background:var(--race-action);color:white;border:1px solid var(--race-accent)}
 .atlasFooter{justify-content:space-between;border-top:1px solid #ffede029;padding-top:7px}
 .atlasFooter button{gap:6px;color:#eef0f4;background:none;border:0;font:600 12px var(--body);padding:6px 2px}
 .atlasFooter button:hover{color:#fff2b4}
@@ -466,10 +449,9 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
   body.touch-gestures #touch{display:none}
   body.touch-gestures.driving:not(.inspecting) #touchHint:not([hidden]){
     display:block;position:absolute;left:50%;bottom:max(118px,calc(env(safe-area-inset-bottom) + 111px));width:max-content;
-    max-width:88vw;transform:translateX(-50%);margin:0;padding:6px 11px;border-radius:20px;
-    background:#fff9eadf;color:#29514e;text-align:center;font-size:11px;line-height:1.4;pointer-events:none
+    max-width:88vw;transform:translateX(-50%);margin:0;padding:6px 11px;border-radius:5px;
+    background:var(--race-surface);border:1px solid var(--race-line);color:white;text-align:center;font-size:11px;line-height:1.4;pointer-events:none
   }
-  body.night.touch-gestures.driving #touchHint:not([hidden]){background:var(--night-panel);color:#fff0d9}
 }
 .night #touch button{color:#35273a}
 
@@ -497,7 +479,7 @@ header .weatherOptions button[aria-pressed=true],.night header .weatherOptions b
 /* Triplet GP time trial */
 header .tools #raceEntry{
   display:flex;align-items:center;gap:7px;width:auto;white-space:nowrap;padding:0 12px;
-  color:#fff;background:var(--race-navy);font-weight:800;border:1px solid #ffffff47;border-left:3px solid var(--race-accent);border-radius:4px 11px
+  color:#fff;background:var(--race-surface);font-weight:800;border:1px solid #ffffff47;border-left:3px solid var(--race-accent);border-radius:5px
 }
 @media(prefers-reduced-motion:no-preference){
  :is(header .tools>button,header summary,.intro #start,.atlasNavigate button,.garageInfo button,#panel .action){
@@ -509,7 +491,7 @@ header .tools #raceEntry{
  :is(header .tools>button,header summary,.intro #start,.atlasNavigate button,.garageInfo button,#panel .action):active{transform:translateY(2px)}
 }
 #raceEntry i{width:18px;height:12px;background:repeating-conic-gradient(#231e24 0 25%,#fff 0 50%) 0 0/8px 8px;transform:skew(-10deg)}
-#raceHUD,.racing .zone,.racing nav,.racing .keys,.racing #menu,.racing #inspectCar,
+#raceHUD,body.racing.inspecting #raceHUD,.racing .zone,.racing nav,.racing .keys,
 .racing header .tools #raceEntry,.inspecting header .tools #raceEntry{display:none!important}
 .racing #raceHUD{
  display:grid!important;position:absolute;top:max(16px,env(safe-area-inset-top));left:max(3.6%,env(safe-area-inset-left));
@@ -519,7 +501,7 @@ header .tools #raceEntry{
 #gpBoard summary{display:block;cursor:pointer;list-style:none}
 #gpBoard summary::-webkit-details-marker{display:none}
 .gpBrand,.gpSession,.gpRecords,.gpActions{display:flex;align-items:center;gap:7px}
-.gpBrand{height:31px;padding:0 11px;background:#101019;border-radius:0 13px 0 0;border-top:3px solid #fa2027}
+.gpBrand{height:31px;padding:0 11px;background:#101019;border-radius:5px 5px 0 0;border-top:3px solid var(--race-accent)}
 .gpBrand b{font:italic 800 19px/1 var(--display);letter-spacing:.015em}
 .gpBrand::before{content:"";width:24px;height:13px;transform:skew(-30deg);background:linear-gradient(90deg,#ff252a 46%,transparent 46% 54%,#ff252a 54% 80%,transparent 80% 88%,#ff252a 88%)}
 .gpBrand span{margin-left:auto;color:#d4d4dd;font:800 10px var(--body);letter-spacing:.1em}
@@ -548,11 +530,27 @@ header .tools #raceEntry{
 #gpRows button:is(:hover,:focus-visible,[aria-pressed=true]){background:#383849}
 .gpRecords{justify-content:space-between;padding:7px 9px;background:#0b0b13;border-radius:0 0 9px 0;color:#d8d8e4}
 #lapBest{color:#d99aff}
+#gpSectors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0}
+#gpSectors>div{display:grid;justify-items:center;gap:2px;padding:4px 2px;background:#101522ed;border-top:3px solid #6a7287;border-radius:3px;color:#e6e9f2;font:700 clamp(9px,1.05vw,12px)/1.15 var(--mono)}
+#gpSectors b{font:700 9px/1 var(--body);letter-spacing:.09em;color:#aeb9ca}
+#gpSectors [data-result="overall"]{color:#efd0ff;border-color:#c56cff;background:#301549f2}
+#gpSectors [data-result="personal"]{color:#aeffd7;border-color:#4bee9a;background:#0e3427f2}
+#gpSectors [data-result="slower"]{color:#fff0ae;border-color:#ffce55;background:#312812f2}
+.gpSync:not(:has(#gpSyncStatus:empty)){display:flex;align-items:center;gap:6px;justify-content:space-between;background:#141a29f2;padding:4px 7px;border-radius:4px;color:#e3eafb;font:600 11px/1.3 var(--body)}
+.gpSync:has(#gpSyncStatus:empty){display:none}
+#gpRetry:not([hidden]){pointer-events:auto;min-height:28px;padding:2px 5px;background:#26314a;color:white;border:1px solid #7381a0;border-radius:3px;white-space:nowrap}
 .gpActions{gap:4px;margin-top:6px}
 .gpActions button{pointer-events:auto;flex:1;padding:0 6px;white-space:nowrap;min-height:33px;border:1px solid #ffffff40;border-radius:4px;background:#171724e8;color:white;font:700 12px var(--body)}
 .gpActions #raceReset{background:#e31923}
-.gpActions #mapMode{flex:none}
 .gpActions button:hover{filter:brightness(1.3)}
+#ersPush{pointer-events:auto;touch-action:none;user-select:none;display:flex;align-items:center;gap:7px;min-height:35px;margin-top:4px;padding:5px 9px;color:white;border:1px solid #54eec98c;border-radius:4px;font:700 12px var(--mono);background:linear-gradient(to right,#59ffd0 var(--charge,100%),#42505f 0) bottom/100% 3px no-repeat,#111724f5}
+#ersMode,#ersCharge{color:#74ffdb}
+#ersPush.inactive b,#ersPush.inactive kbd{opacity:.45}
+#ersPush b{margin-left:auto}
+#ersPush kbd{font-size:10px;border:1px solid #ffffff52;padding:1px 4px;border-radius:3px}
+#ersPush[aria-pressed=true]{background-color:#844100;border-color:#ffda48}
+@media(pointer:coarse){#ersPush kbd{display:none}}
+@media(max-height:550px) and (orientation:landscape){#ersPush{position:absolute;left:calc(100% + 5px);top:66px;width:160px}}
 #racingLine{pointer-events:auto;display:flex;align-items:center;gap:7px;margin-top:4px;padding:5px 9px;min-height:34px;background:#171724ed;color:#fff;border:1px solid #ffffff40;border-radius:4px;font:700 12px var(--body)}
 #racingLine svg{width:19px;height:19px;fill:none;stroke-width:2.8}
 #racingLine kbd{font:700 10px var(--mono);border:1px solid #ffffff52;padding:1px 4px;border-radius:3px}
@@ -560,7 +558,6 @@ header .tools #raceEntry{
 #racingLine[aria-pressed=true]{border-color:#42ef98;background:#0c322df5}
 #racingLine[aria-pressed=true] span{color:#61ffb1}
 @media(pointer:coarse){#racingLine kbd{display:none}}
-.racing #map{pointer-events:none}
 @media(max-width:930px){header nav{display:none}}
 @media(max-width:760px),(max-height:550px){
  header .tools #raceEntry{padding:0 9px;font-size:12px;height:40px}
@@ -592,6 +589,8 @@ body #map{
   border-radius:0;filter:drop-shadow(0 2px 3px #080b16a1)
 }
 body #mini{aspect-ratio:4/3}
+#map svg{position:absolute;right:0;bottom:0;width:28px;height:28px;padding:5px;border:1px solid #ffffff47;border-radius:5px;background:#12192be6;fill:none;stroke:#f4f7ff;stroke-width:1.5;stroke-linejoin:round}
+#map:focus-visible svg,#map:hover svg{border-color:#f4f7ff}
 @media(max-width:760px),(max-height:550px){
   body #map{width:min(43vw,42vh,184px);bottom:max(12px,env(safe-area-inset-bottom))}
 }
@@ -612,18 +611,72 @@ body.driving #areaAction:not([hidden])~#touchHint{visibility:hidden}
 
 /* Driving controls share one compact surface. */
 body:not(.driving) .driveTools,.inspecting .driveTools,body:not(.racing) #autoGas,
-body.driving.cockpit .speed{display:none}
-.driveTools{display:flex;align-items:center;background:var(--race-navy);border:1px solid #ffffff47;border-radius:5px 12px;box-shadow:0 3px #100f11;overflow:hidden}
+body.driving.cockpit:not(.rb22) .speed{display:none}
+.driveTools{display:flex;align-items:center;background:var(--race-surface);border:1px solid #ffffff47;border-radius:5px;box-shadow:0 3px #100f11;overflow:hidden}
 header .driveTools button{display:flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 11px;white-space:nowrap;background:transparent;color:white;font:700 12px var(--body);border:0;border-radius:0;box-shadow:none}
 header .driveTools #driveCamera{width:40px;height:40px;padding:0}
 .racing header #driveCamera{border-left:1px solid #ffffff33}
 header .driveTools button:hover{background:#ffffff18}
-header .driveTools button[aria-pressed=true]{background:#174456;color:#88ffda}
-header .driveTools button:focus-visible{outline:2px solid #ffcd47;outline-offset:-3px}
+header .driveTools button:focus-visible{outline:2px solid white;outline-offset:-3px}
 #autoGas i{width:7px;height:7px;border-radius:50%;background:#8694aa}
 #autoGas[aria-pressed=true] i{background:#55ffbd;box-shadow:0 0 7px #44ffbc}
-header .settingsPanel #inspectCar{display:flex;grid-column:1/-1;align-items:center;gap:8px;padding:0 9px;height:34px;border-radius:9px;box-shadow:none}
+header .settingsPanel .garageLink{display:flex;grid-column:1/-1;align-items:center;gap:8px;padding:0 9px;height:34px;border-radius:9px;box-shadow:none}
+header .settingsPanel #visitGarage{background:var(--race-raised);color:white;font-weight:700}
+.racing #visitGarage,body:not(.rb22) #ersPush,.garageInfo [hidden]{display:none!important}
+#garagePicker{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+#garagePicker button{flex:1;min-width:0;padding:8px 2px;background:var(--race-surface)}
+#garagePicker canvas{display:block;width:100%;height:auto}
+#garagePicker button:focus-visible{outline:2px solid white;outline-offset:2px}
+#garageStatus:empty{display:none}
+.garageInfo:has(#garagePicker:not([hidden])){width:min(330px,29vw);max-width:92vw;left:2%}
+.garageInfo:has(#garagePicker:not([hidden])):has(#driveCar[hidden]){
+ left:50%;transform:translateX(-50%);bottom:3%;width:min(440px,92vw);padding:12px 16px;
+ display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px
+}
+.garageInfo:has(#garagePicker:not([hidden])):has(#driveCar[hidden]) :is(.plateTag,.eyebrow){display:none}
+.garageInfo:has(#garagePicker:not([hidden])):has(#driveCar[hidden]) h2{font-size:25px;margin:0}
+.garageInfo:has(#driveCar[hidden]) #garagePicker{grid-column:1/-1;grid-row:2;margin:0}
+@media(orientation:portrait){
+ .garageInfo:has(#garagePicker:not([hidden])){width:92vw;left:4%;max-height:43svh}
+}
+.garageInfo:has(#garagePicker:not([hidden])) h2{font-size:clamp(30px,3vw,43px)}
+@media(max-height:540px) and (orientation:landscape){
+ .garageInfo:has(#garagePicker:not([hidden])){width:34vw;bottom:5%;left:2%}
+ .garageInfo:has(#garagePicker:not([hidden])) p{display:none}
+}
+#garagePicker button[aria-pressed=true]{background:var(--race-selected);color:white;border-color:var(--race-accent);box-shadow:inset 0 -3px var(--race-accent)}
+#garageStatus:not(:empty){flex-basis:100%;font:600 13px var(--body);color:#ffd767}
+.garageInfo{max-height:86svh;overflow:auto}
+.garageInfo,#panel{color-scheme:dark;scrollbar-color:#53627b var(--race-panel);scrollbar-width:thin}
+.garageInfo #driveCar:disabled{opacity:.55;cursor:wait}
 .garageLink svg{width:18px;height:18px}
+/* Shared controls for the island, garage and GP menus. */
+header .tools #raceEntry,.garageInfo :is(#leaveGarage,#driveCar),#panel .atlasNavigate button{
+ font:italic 800 17px/1.2 var(--display);text-transform:uppercase
+}
+header .tools #raceEntry{height:42px}
+header .tools .driveTools button[aria-pressed=true]{background:#12362f;color:#8cffe0}
+.garageInfo button,#panel #close,#panel.atlasOpen #close,#panel .atlasNavigate button,
+#panel .atlasDrawing,#panel .atlasZoom,#panel .contactList .routeBtn{border-radius:5px}
+.garageInfo :is(#leaveGarage,#driveCar){min-height:38px}
+.garageInfo small,.garageInfo small a{color:var(--race-muted)}
+.garageInfo .plateTag,.atlasHeading small{
+ color:var(--race-text);background:var(--race-raised);border:1px solid var(--race-line);
+ border-radius:4px;font:700 12px var(--mono)
+}
+.garageInfo .eyebrow i,#panel .eyebrow i{
+ width:4px;height:12px;transform:skew(-24deg);box-shadow:6px 0 var(--race-accent),12px 0 var(--race-accent);
+ margin-right:11px
+}
+#panel .atlasZoom button{background:var(--race-panel)}
+#panel :is(.atlasZoom button,#close):enabled:hover,.garageInfo button:enabled:hover{border-color:white;background-color:var(--race-raised)}
+.garageInfo #driveCar:hover{background:var(--race-action)}
+#areaAction{border-color:var(--race-accent)}
+.gpActions button{background:var(--race-raised);font:italic 800 15px/1 var(--display);text-transform:uppercase}
+@media(max-width:760px){
+ header .tools #raceEntry{height:40px;font-size:15px}
+ #panel .atlasNavigate button,.garageInfo :is(#leaveGarage,#driveCar){font-size:15px}
+}
 body:not(.racing) .settingsPanel .raceSetting{display:none}
 .settingsPanel{max-height:calc(100svh - 80px);overflow:auto}
 .settingsPanel #raceRecover{grid-column:1/-1;justify-content:flex-start;height:33px;padding:0 9px;border-radius:10px;box-shadow:none;color:var(--race-text);background:var(--race-raised);border-color:var(--race-line)}
@@ -693,3 +746,55 @@ body.driving.autoGas #touch [data-k="s"]:active{transform:translateY(3px);backgr
   body.cockpit.driving.autoGas #map{bottom:auto;top:22svh}
 }
 @keyframes hideCabinHint{to{opacity:0;visibility:hidden}}
+body.driving{
+ --dash-width:min(clamp(288px,27vw,410px),46svh,78vw);
+ --above-dash:calc(var(--dash-bottom) + var(--dash-width) * 172 / 420 + 8px)
+}
+.driveCluster text{font:900 30px Arial,sans-serif;letter-spacing:-.035em;stroke:currentColor;stroke-width:.5px;color:white}
+.driveCluster .unit{stroke:none}
+.driveCluster .unit{font:700 11px var(--body);letter-spacing:.08em;fill:#c5c5d4}
+#gear,#gearPrevious{font-size:70px;font-variant-numeric:tabular-nums}
+#gearPrevious{opacity:0}
+#engineRPM{font-size:17px}
+#revPercent{fill:#b5eaff}
+#revsFill{stroke:#75ccef}
+.driveCluster.hasERS #revsFill{stroke:#d4f174}
+.driveCluster.hasERS :is(#dialLabel,#revPercent,#chargeIcon){color:#ffe482;fill:#ffe482}
+#batteryGlow{opacity:0;transition:opacity 120ms}
+.driveCluster.deploying #batteryGlow{opacity:calc(.18 + var(--ers-flow, 0) * .5)}
+.driveCluster.boost #batteryGlow{opacity:1}
+#energyReserve{stroke:#83e78b;opacity:.9}
+.driveCluster.batteryLow #revsFill{stroke:#ffcc62}
+#energyFlow{stroke:#e9ffbb;opacity:0}
+.driveCluster:is(.deploying,.charging) #energyFlow{
+ opacity:calc(.05 + var(--ers-flow, 0) * .72);
+ animation:energyStream 1.25s linear infinite
+}
+.driveCluster.charging #energyFlow{stroke:#84ffce;animation-direction:reverse}
+.driveCluster.boost #energyFlow{stroke:#fff4a7;animation-duration:.7s}
+@keyframes energyStream{to{stroke-dashoffset:-20}}
+@media(prefers-reduced-motion:reduce){.driveCluster:is(.deploying,.charging) #energyFlow{animation:none}}
+#chargeHalo{stroke:transparent}
+.driveCluster.charging #chargeHalo{stroke:#fa7461;filter:drop-shadow(0 0 2px #ff5741)}
+.driveCluster.charging #harvestIcon{color:#83ffcf;opacity:1}
+.driveCluster:not(.charging) #harvestIcon{opacity:.32}
+.dashSignal{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:#808da5;opacity:.72}
+.driveCluster.shiftCue #dashUpshift,.driveCluster.shiftUp #dashUpshift{opacity:1;color:#c5e8ff}
+.driveCluster.shiftDown #dashDownshift{opacity:1;color:#ff9978}
+.driveCluster.lowDrag #aeroIcon{opacity:1;color:#75f1e4}
+.driveCluster.deploying #powerIcon{opacity:1;color:#e8f4a3}
+.driveCluster.boost :is(#powerIcon,#chargeIcon){color:#ffdf65;filter:drop-shadow(0 0 4px #ffa500)}
+.driveCluster.charging :is(#powerIcon,#chargeIcon){opacity:1;color:#5cfbbc}
+.driveCluster:not(.hasERS) :is(#aeroIcon,#powerIcon,#harvestIcon,#chargeIcon,#energyState,#energyFlow,#energyReserve,#batteryGlow){display:none}
+body.cockpit.rb22.driving .speed{width:min(var(--dash-width),312px,62vw);bottom:max(.8svh,env(safe-area-inset-bottom))}
+#ersPush{flex-wrap:wrap}
+#ersDetail{flex-basis:100%;color:#b6cedb;text-align:left;font-size:10px}
+@media(max-height:550px) and (orientation:landscape){
+ #racingLine,#ersPush{gap:4px;padding:4px 6px;font-size:10px;white-space:nowrap}
+ #racingLine kbd,#ersPush kbd{display:none}
+ #ersDetail{font-size:9px}
+}
+#shiftLights circle{fill:var(--led);fill-opacity:.16}
+#shiftLights circle.lit{fill-opacity:1;filter:drop-shadow(0 0 2px var(--led))}
+#shiftLights.shiftNow circle{fill:#b0cfff;fill-opacity:1}
+.driveCluster.shiftCue #gear{fill:#cfecff}

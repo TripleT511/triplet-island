@@ -11,7 +11,7 @@ const context=vm.createContext({
   window,matchMedia:()=>({matches:false}),createRacingLivery:()=>()=>{},
   document:{createElement:()=>({getContext:()=>new Proxy({},{get:()=>()=>({addColorStop(){}})})})}
 });
-for(const name of ['scene','gt3-trim','cockpit']){
+for(const name of ['scene','gt3-trim','cockpit','formula','amg']){
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../assets/js',name+'.js'),'utf8'),context);
 }
 function decode(id){
@@ -119,5 +119,110 @@ async function test(){
     for(const w of rig.wheels.filter(w=>w.front))assert(Math.sign(w.steering.rotation.y)===-steer);
   }
   console.log('GT3 steering, wheel axes, brakes and body motion passed.');
+  const formulaCar=new T.Group(),track=new T.Scene();
+  track.add(formulaCar);
+  require('../assets/models/rb22.js');
+  const full=Buffer.from(window.rb22Asset,'base64');
+  const source=fs.readFileSync(path.join(__dirname,'../assets/models/rb22-lite.glb'));
+  const metadata=b=>JSON.parse(b.toString('utf8',20,20+b.readUInt32LE(12)));
+  const fullModel=metadata(full),lite=metadata(source);
+  assert.deepEqual(lite.meshes,fullModel.meshes);
+  assert.deepEqual(lite.materials,fullModel.materials);
+  const viewBytes=(b,g,i)=>{
+    const v=g.bufferViews[i],offset=28+b.readUInt32LE(12)+(v.byteOffset||0);
+    return b.subarray(offset,offset+v.byteLength);
+  };
+  for(const [i] of lite.bufferViews.entries()){
+    if(lite.images.some(image=>image.bufferView===i))continue;
+    assert(viewBytes(full,fullModel,i).equals(viewBytes(source,lite,i)),'Geometry changed at view '+i);
+  }
+  global.self=global;
+  global.createImageBitmap=async()=>({width:1,height:1,close(){}});
+  const rb22=await new T.GLTFLoader().parseAsync(source.buffer.slice(source.byteOffset,source.byteOffset+source.length),'');
+  const formula=context.createFormulaCar(T,formulaCar,track,rb22.scene);
+  function checkMirrorGlass(rig){
+    const sides=new Set();
+    rig.root.traverse(mesh=>{
+      if(mesh.name!=='Live mirror')return;
+      const {position,uv}=mesh.geometry.attributes;
+      assert.equal(position,mesh.stockGlass.geometry.attributes.position);
+      for(let i=0;i<uv.count;i++){
+        const x=position.getX(i),u=uv.getX(i),v=uv.getY(i);
+        assert(u>=0&&u<=1&&v>=0&&v<=1);
+        if(Math.abs(x)<.4)continue;
+        sides.add(Math.sign(x));
+        assert(x<0?u>.44:u<.56,'Mirror shows the opposite lane');
+      }
+    });
+    assert.equal(sides.size,2);
+  }
+  checkMirrorGlass(formula);
+  assert(formula.wheel.children.some(o=>o.material.name.startsWith('redbull_steeringwheel')));
+  assert(formula.wheel.children.some(o=>o.material.name.startsWith('sw_decals')));
+  assert.equal(formula.wheels.length,4);
+  const bounds=new T.Box3().setFromObject(formula.root,true);
+  assert(Math.abs(bounds.min.y+.075)<.002,'Tyres must touch track');
+  const pose={x:0,z:0,angle:0};
+  for(const surface of [()=>.067,x=>x>0?.08:.02,()=>.125]){
+    const height=formula.settle(pose,surface);
+    formulaCar.position.y=.075+height;
+    formulaCar.updateMatrixWorld();
+    for(const {hub,pivot} of formula.wheels){
+      const v=new T.Vector3();
+      let ground=Infinity;
+      for(const mesh of hub.children){
+        const {attributes,index}=mesh.geometry;
+        for(const j of index.array){
+          v.fromBufferAttribute(attributes.position,j).applyMatrix4(mesh.matrixWorld);
+          ground=Math.min(ground,v.y);
+        }
+      }
+      assert(Math.abs(ground-surface(pivot.position.x))<.003,'Wheel must follow its own surface');
+    }
+  }
+  assert.equal(formula.settle(pose,null),0);
+  assert(formula.root.getObjectByName('Formula helmet').visible);
+  for(const steer of [-1,1]){
+    formula.update(true,{steer,velocity:52,rpm:7200,gear:5},.35,steer);
+    assert(!formula.root.getObjectByName('Formula helmet').visible);
+    assert.equal(Math.sign(formula.wheel.rotation.z),-steer);
+    for(const {hub,pivot,front} of formula.wheels){
+      assert(hub.rotation.x<0);
+      assert.equal(Math.sign(pivot.rotation.y),front?-steer:0);
+    }
+  }
+  let frames=0;
+  formula.rearView({getRenderTarget:()=>null,setRenderTarget(){},render(scene,camera){
+    assert(!formulaCar.visible);
+    assert(camera.getWorldDirection(new T.Vector3()).z>.98);
+    frames++;
+  }},100,true,true);
+  assert.equal(frames,1);
+  assert(formulaCar.visible);
+  console.log('Formula wheel motion, ride height and cockpit mirrors passed.');
+  for(const id of ['w17','amg','sf26']){
+    require('../assets/models/'+id+'.js');
+    const data=require('node:zlib').gunzipSync(Buffer.from(window[id+'Asset'],'base64'));
+    const model=await new T.GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.length),'');
+    const car=new T.Group();
+    const rig=id==='amg'?context.createAMG(T,car,model.scene,track):context.createFormulaCar(T,car,track,model.scene,id);
+    checkMirrorGlass(rig);
+    const driver={steer:.7,velocity:40,rpm:7200,gear:4,brake:true,ers:.75};
+    if(id==='amg')rig.update(driver,1);
+    else rig.update(true,driver,1,0);
+    assert(rig.wheel.rotation.z<0&&rig.wheel.children.length>1);
+    assert.equal(rig.wheels.length,4);
+    for(const {hub,pivot,front} of rig.wheels){
+      assert(hub.children.length>=3&&hub.rotation.x<0);
+      assert(front?pivot.rotation.y<0:pivot.rotation.y===0);
+      assert.equal(pivot.position.z<0,front);
+    }
+    if(id==='sf26'){
+      assert(rig.wheel.children.some(o=>o.material.name==='sf25_sw'));
+      assert(rig.wheel.children.some(o=>o.material.name==='sf25_lcd'));
+    }
+    rig.rearView?.dispose();
+    console.log(id,'model, wheel hubs, steering and brakes passed.');
+  }
 }
 test().catch(e=>{console.error(e);process.exitCode=1});

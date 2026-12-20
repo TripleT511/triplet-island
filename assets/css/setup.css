@@ -1,0 +1,156 @@
+/* Triplet GP pit menu */
+#settings .settingsPanel,#weatherMenu .weatherOptions,#pit,#circuitPicker,#assists{
+ --hot:var(--race-accent);--line:var(--race-line);--soft:var(--race-muted);
+ color-scheme:dark;color:#f8faff;background:var(--race-dialog);
+ border:1px solid var(--line);border-top:3px solid var(--hot);border-radius:6px;box-shadow:0 18px 65px #0008;
+ scrollbar-color:#53627b #101524
+}
+#settings .settingsPanel{width:min(314px,94vw);display:grid;grid-template-columns:minmax(0,1fr);padding:14px;gap:13px;font-size:13px;font-weight:600}
+.settingsGroup{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin:0}
+.settingsGroup h2{grid-column:1/-1;margin:0 0 4px;padding-top:8px;border-top:1px solid var(--line);color:var(--soft);font:800 10px var(--body);letter-spacing:.09em;text-transform:uppercase}
+.racing .settingsGroup #respawn{display:none}
+#settings .settingsGroup :is(#inspectCar,#visitGarage){justify-content:flex-start;padding-inline:12px}
+#settings .settingsGroup #gpDriverSettings[hidden]{display:none}
+.pitBanner,#openSetup{grid-column:1/-1}
+.pitBanner{display:flex;align-items:center;gap:5px;font:italic 800 25px/1 var(--display)}
+.pitBanner em{color:var(--hot)}
+.pitBanner small{margin-left:auto;font:700 11px var(--body);letter-spacing:.18em;color:var(--soft)}
+.pitBanner:before,#pitCar:before{content:"";width:25px;height:14px;display:inline-block;transform:skew(-25deg);background:repeating-linear-gradient(90deg,var(--hot) 0 5px,transparent 5px 9px)}
+#weatherMenu .weatherOptions{width:191px;padding:10px;max-height:calc(100svh - 80px);overflow:auto}
+#weatherMenu .pitBanner{padding:4px 6px 10px;font-size:21px;text-transform:uppercase}
+#weatherMenu .weatherOptions button{
+ height:39px;gap:10px;background:transparent;color:var(--race-text);font:600 13px var(--body);
+ border-radius:4px;border:1px solid transparent
+}
+#weatherMenu .weatherOptions button:hover{background:var(--race-raised)}
+#weatherMenu button[aria-pressed=true]{background:var(--race-selected);border-color:var(--hot)}
+#weatherMenu button[aria-pressed=true]::after{content:"✓";margin-left:auto;color:#ffb9bc}
+header .tools details[open]>summary{background:var(--race-selected);border-color:var(--race-accent)}
+header .tools details[open]{z-index:3}
+header .tools details summary:focus-visible{outline:2px solid white}
+@media(max-width:540px),(max-width:740px) and (max-height:550px) and (orientation:landscape){
+ .racing #weatherMenu .weatherOptions{right:-44px}
+}
+@media(max-width:360px){
+ body:not(.racing) #weatherMenu .weatherOptions{right:-42px}
+}
+#settings .settingsPanel :is(button,select){border-radius:4px;background:#1c2434;color:white;border:1px solid var(--line);box-shadow:none}
+#settings .settingsPanel select{height:34px;font-size:12px}
+#settings .settingsPanel #openSetup,.gpActions #raceSetup,#pit #pitSave{background:var(--race-action);color:#fff;border:1px solid #fa4652}
+#settings .settingsPanel #openSetup{display:flex;justify-content:space-between;align-items:center;height:44px;padding:0 12px;font:italic 800 20px var(--display);text-transform:uppercase}
+#activeTune{margin-left:auto;margin-right:10px;font:700 11px var(--body)}
+#settings .settingsPanel :is(button,select):hover,#pit button:enabled:hover{border-color:white;filter:brightness(1.14)}
+#settings .settingsPanel #audio[aria-checked=true]{background:#12362f;border-color:#256654;color:#8cffe0}
+#settings .settingsPanel #audio[aria-checked=false]{background:#1c2434;color:white}
+.gpActions #raceReset{background:#1b2436}
+:is(#pit,#circuitPicker,#assists){margin:auto;width:min(1110px,96vw);max-width:100vw;max-height:96dvh;padding:clamp(16px,3vw,38px);overflow:auto;overscroll-behavior:contain;font:500 14px var(--body)}
+#pit::backdrop,#circuitPicker::backdrop,#assists::backdrop{background:#040712c9;backdrop-filter:none}
+:is(#pit,#circuitPicker,#assists) button{border:1px solid var(--line);border-radius:5px;background:#1c2332;color:inherit;min-height:42px;padding:0 17px;font:italic 800 18px var(--display);text-transform:uppercase;cursor:pointer}
+:is(#pit,#circuitPicker,#assists) button:disabled{opacity:.55;cursor:default}
+:is(#pit,#circuitPicker,#assists) :focus-visible{outline:2px solid white;outline-offset:2px}
+.pitTop,.pitFooter,.statTitle{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#pitCar{display:flex;align-items:center;gap:10px;letter-spacing:.12em;font-size:12px;font-weight:700;text-transform:uppercase}
+:is(#pit,#circuitPicker,#assists) h2{font:italic 800 clamp(34px,4vw,56px)/1 var(--display);margin:5px 0 0;letter-spacing:0;text-transform:uppercase}
+#presets{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0}
+#presets button{display:grid;gap:4px;text-align:left;padding:12px 16px;background:linear-gradient(115deg,#171e2c 80%,#1b2334 80%)}
+#presets small,.statTitle small{color:var(--soft);font:500 12px var(--body);text-transform:none}
+#presets b{font:italic 800 23px var(--display)}
+#presets [aria-pressed=true]{background:var(--race-selected);border-color:var(--hot);box-shadow:inset 4px 0 var(--hot)}
+#presets [aria-pressed=true] small{color:#ffb9bc}
+.pitGrid{display:grid;grid-template-columns:1.05fr 1fr;gap:24px}
+#pitTabs{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);margin-bottom:14px}
+#pitTabs button{border:0;border-radius:0;border-bottom:3px solid transparent;background:none;font-size:clamp(15px,1.5vw,19px);color:var(--soft);padding:0 4px}
+#pitTabs [aria-pressed=true]{border-color:var(--hot);color:white}
+#tuneFields{display:grid;gap:12px}
+#tuneFields>div,.pitStats{background:var(--race-surface);border:1px solid var(--line);border-radius:8px;padding:18px 20px}
+#tuneFields>div{display:grid;grid-template-columns:1fr auto;gap:5px 14px;align-items:center}
+#tuneFields label,.statTitle{font:italic 800 22px var(--display);text-transform:uppercase}
+#tuneFields output{grid-column:2;grid-row:1/3;font:italic 800 34px var(--display);color:#ff646c}
+#pit p,#pitNotice{font:500 13px/1.5 var(--body);color:var(--soft);margin:0}
+#tuneFields>div>div{grid-column:1/-1;display:flex;align-items:center;gap:12px;margin-top:7px;font:700 13px var(--mono);color:var(--soft)}
+#tuneFields input{appearance:none;cursor:pointer;flex:1;min-width:0;height:36px;touch-action:pan-y;background:linear-gradient(white,white) var(--normal) center/2px 15px no-repeat,linear-gradient(to right,var(--hot) var(--fill),#434e62 var(--fill)) center/100% 5px no-repeat}
+#tuneFields input::-webkit-slider-thumb{appearance:none;background:white;border:4px solid var(--hot);width:18px;height:18px;border-radius:50%;box-shadow:0 0 0 5px #ff414a22}
+#tuneFields input::-moz-range-thumb{background:white;border:4px solid var(--hot);border-radius:50%}
+#pitDiagram svg{display:block;width:92%;max-height:100px;margin:10px auto}
+#pitDiagram[data-group="0"] .part0,#pitDiagram[data-group="1"] .part1,#pitDiagram[data-group="2"] .part2,#pitDiagram[data-group="3"] .part3{stroke:#ff8489;fill:#e92a3c}
+#pitDeltas{border-block:1px solid var(--line);padding:10px 0;margin-bottom:10px}
+#pitDeltas div{display:grid;align-items:center;grid-template-columns:135px 1fr 85px;gap:10px;min-height:25px;font-size:13px}
+#pitDeltas strong{text-align:right;font:700 13px var(--mono)}
+#pitDeltas i{display:block;height:5px;position:relative;background:#3a4254}
+#pitDeltas i:after{content:"";position:absolute;left:50%;top:-3px;width:1px;height:11px;background:#fff}
+#pitDeltas b{position:absolute;top:0;height:100%;background:#50edb3}
+.pitFooter{border-top:1px solid var(--line);padding-top:16px;margin-top:20px}
+#pitNotice{margin-right:auto;max-width:50%}
+#pit #pitSave{padding-inline:25px}
+@media(max-width:850px){
+ .pitGrid{grid-template-columns:1fr;gap:12px}
+ #pitTabs button{font-size:17px}
+ #presets{gap:6px;margin:14px 0}
+ #presets button{padding:10px}
+ .pitFooter{flex-wrap:wrap}
+ #pitNotice{max-width:none;flex-basis:100%}
+ .pitFooter button{flex:1}
+}
+@media(max-width:590px){
+ #pit{width:100vw;max-height:100dvh;border-radius:0;padding:14px}
+ #pitCar{font-size:10px;letter-spacing:.04em}
+ #pit button{padding:0 9px;font-size:16px}
+ #pitBack{flex:none}
+ #presets{grid-template-columns:1fr 1fr}
+ #presets b{font-size:19px}
+ #presets button{padding:8px 12px;gap:0}
+ #pitTabs button{padding:0 2px;font-size:clamp(12px,3.6vw,16px)}
+ #tuneFields>div,.pitStats{padding:12px}
+ #tuneFields label,.statTitle{font-size:18px}
+ #tuneFields output{font-size:25px}
+ #pitDeltas div{grid-template-columns:115px 1fr 74px;gap:6px;font-size:12px}
+ #pitDeltas strong,.statTitle small,#presets small{font-size:11px}
+ #pit #pitSave{padding:0 5px}
+}
+@media(max-width:760px),(max-height:520px){
+ .gpActions #raceSetup{display:none}
+}
+
+.circuitGrid{margin-top:20px;align-items:start;grid-template-columns:1.4fr 1fr}
+.circuitDetails{display:grid;gap:12px}
+.circuitLocation{color:var(--soft);letter-spacing:.08em;font-size:12px;font-weight:700;text-transform:uppercase}
+.circuitPreview{background:radial-gradient(ellipse at 55% 45%,#27354d,#121723 75%)}
+.circuitPreview h3{margin:0;font:italic 800 clamp(26px,4vw,42px)/1 var(--display);text-transform:uppercase}
+#circuitDiagram{display:block;width:100%;height:auto;margin:10px 0;background:repeating-linear-gradient(0deg,#9cb8e009 0 1px,transparent 1px 24px),repeating-linear-gradient(90deg,#9cb8e009 0 1px,transparent 1px 24px)}
+.circuitLegend{display:flex;flex-wrap:wrap;gap:6px 14px;font:700 11px var(--mono);color:var(--soft)}
+.circuitLegend span::before{content:"";display:inline-block;width:10px;height:3px;margin-right:6px;background:#ff6778;vertical-align:middle}
+.circuitLegend span:nth-child(2)::before{background:#70dcff}
+.circuitLegend span:nth-child(3)::before{background:#ffdc7b}
+.circuitLegend span:last-child::before{background:#fff}
+.circuitFacts{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.circuitFacts dt{font-size:12px;color:var(--soft)}
+.circuitFacts dd{margin:3px 0 0;font:700 17px var(--mono)}
+.circuitDetails p,#circuitStatus{color:var(--soft);line-height:1.5}
+#circuitStandings{padding-top:12px;border-top:1px solid var(--line)}
+#circuitPicker summary{font-weight:700;cursor:pointer}
+#circuitLeader{display:inline-block;margin-left:6px;color:#ffdd8c;font:600 12px var(--mono)}
+#circuitTop{margin:10px 0 0;padding-left:24px;font:600 12px/1.7 var(--mono)}
+#circuitTop:empty{display:none}
+.gpVehicle{width:26px;height:18px;object-fit:contain;vertical-align:middle;margin-right:4px}
+#circuitPicker #circuitStart{flex:none;background:var(--race-action);border-color:var(--hot)}
+#circuitLite[hidden]{display:none}
+.circuitCredit{display:inline-block;margin-top:14px;color:var(--soft);font-size:11px}
+#circuitPicker button:enabled:hover{border-color:white;filter:brightness(1.12)}
+#circuitStatus{margin:0}
+@media(max-width:750px){
+ #circuitPicker[open]{display:flex;flex-direction:column;overflow:hidden;padding:14px}
+ #circuitPicker .pitTop,#circuitPicker .pitFooter{flex-shrink:0}
+ .circuitGrid{grid-template-columns:1fr;min-height:0;overflow:auto;overscroll-behavior:contain;margin-top:12px}
+ #circuitPicker .pitFooter{margin-top:10px;padding-top:9px}
+ #circuitStatus{font-size:12px}
+ #circuitPicker .pitFooter button{margin-left:auto}
+ #circuitDiagram{max-height:33svh}
+}
+
+#assists{width:min(600px,96vw)}
+#assists p{color:var(--soft);line-height:1.5}
+#assistControls{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px}
+#assistControls select{max-width:42vw;min-height:36px;padding:0 8px;background:#1c2332;color:inherit;border:1px solid var(--line);border-radius:4px;font:inherit}
+#settings .settingsPanel #openAssists{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;min-height:36px;padding:0 12px;text-align:left}
+#settings .settingsPanel #gpDriverSettings:not([hidden]){grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;min-height:34px;padding:0 12px}
+#gpDriverName{color:var(--soft);overflow-wrap:anywhere}

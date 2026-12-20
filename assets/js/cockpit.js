@@ -206,7 +206,6 @@ function createRearView(T,model,car,scene){
   const glass=model.children.find(o=>o.name.endsWith('Coloured_Material'));
   const {position}=glass.geometry.attributes,indices=glass.geometry.index.array;
   const target=new T.WebGLRenderTarget(512,144);
-  const rear=new T.PerspectiveCamera(24,512/144,.3,170);
   const material=new T.MeshBasicMaterial({map:target.texture,side:T.DoubleSide,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-3});
   const points=[],uv=[],faces=[],regions=new Map();
@@ -232,10 +231,54 @@ function createRearView(T,model,car,scene){
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geometry.setIndex(faces);
   const mirrors=new T.Mesh(geometry,material);model.add(mirrors);
+  return createMirrorRenderer(T,car,scene,[mirrors],target);
+}
+// Both F1 cars and the AMG have dedicated glass meshes. Project the rear view
+// onto their original vertices instead of laying rectangles over the bezels.
+function liveMirrorGlass(T,source,target,amg=false){
+  const geometry=new T.BufferGeometry(),position=source.geometry.attributes.position;
+  geometry.setAttribute('position',position);
+  geometry.setIndex(source.geometry.index);
+  const boxes=new Map(),zones=[];
+  for(let i=0;i<position.count;i++){
+    const point=new T.Vector3().fromBufferAttribute(position,i);
+    const zone=amg&&Math.abs(point.x)<.5?(point.y>.94?'center':'monitor'):Math.sign(point.x);
+    if(!boxes.has(zone))boxes.set(zone,new T.Box3());
+    boxes.get(zone).expandByPoint(point);
+    zones.push(zone);
+  }
+  const uv=[];
+  for(let i=0;i<position.count;i++){
+    const zone=zones[i],{min,max}=boxes.get(zone);
+    const u=(position.getX(i)-min.x)/(max.x-min.x);
+    const v=(position.getY(i)-min.y)/(max.y-min.y);
+    // A rear-facing camera sees car-left at high U. Reverse once, with
+    // a small overlap beside the centreline so following cars stay visible.
+    const side=typeof zone==='number';
+    const width=side?.545:zone==='center'?.78:.42;
+    const height=side?(amg?.86:.49):zone==='center'?.68:.90;
+    uv.push(.5-(side?zone*.222:0)+(.5-u)*width,.51+(v-.5)*height);
+  }
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  const panel=new T.Mesh(geometry,new T.MeshBasicMaterial({map:target.texture,side:T.DoubleSide}));
+  panel.name='Live mirror';panel.visible=false;panel.stockGlass=source;
+  source.parent.add(panel);
+  return panel;
+}
+function createMirrorRenderer(T,car,scene,panels,target){
+  const formula=!target;
+  if(formula){
+    target=new T.WebGLRenderTarget(512,144);
+    panels=panels.map(source=>liveMirrorGlass(T,source,target));
+  }
+  const rear=new T.PerspectiveCamera(24,512/144,.3,170);
   const look=new T.Vector3();
   let next=0,previousHz=0;
-  return (renderer,t,enabled,moving,hz=30)=>{
-    mirrors.visible=enabled;
+  const renderMirror=(renderer,t,enabled,moving,hz=30)=>{
+    for(const panel of panels){
+      panel.visible=enabled;
+      if(panel.stockGlass)panel.stockGlass.visible=!enabled;
+    }
     if(!enabled){next=0;return}
     // Keep a steady cadence across refresh rates. Refresh immediately on launch
     // or quality changes instead of waiting for the next stationary frame.
@@ -246,8 +289,9 @@ function createRearView(T,model,car,scene){
     next+=interval;
     const width=hz>=60?640:hz>=30?512:320;
     if(target.width!==width)target.setSize(width,width*9/32);
-    rear.position.set(0,1.07,2.21).applyMatrix4(car.matrixWorld);
+    rear.position.set(0,formula ? .8 : 1.07,2.21).applyMatrix4(car.matrixWorld);
     look.set(0,.6,17).applyMatrix4(car.matrixWorld);
+    rear.up.set(0,1,0).transformDirection(car.matrixWorld);
     rear.lookAt(look);
     const previous=renderer.getRenderTarget(),visible=car.visible;
     car.visible=false;
@@ -259,4 +303,6 @@ function createRearView(T,model,car,scene){
       car.visible=visible;
     }
   };
+  renderMirror.dispose=()=>target.dispose();
+  return renderMirror;
 }

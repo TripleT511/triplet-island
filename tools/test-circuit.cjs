@@ -18,7 +18,7 @@ for(const [file] of html.matchAll(/assets\/js\/(?:circuit|scene|road-navigation|
   vm.runInContext(read(file),context,{filename:file});
 }
 const {state,course,curve,gate,network,places}=vm.runInContext(`
-  function setCarPosition(x,z,angle){Object.assign(state,{x,z,angle,velocity:0})}
+  function setCarPosition(x,z,angle){resetHandling();Object.assign(state,{x,z,angle,velocity:0})}
   ({state,curve:gpCurve(window.THREE),gate:gpGate,network:getRoadNetwork(),places:landmarks,
     course:createCircuit(window.THREE,new window.THREE.Scene(),new window.THREE.MeshStandardMaterial())})
 `,context);
@@ -66,45 +66,21 @@ for(const i of [0,3,west.westIndex])for(const side of [-1,0,1]){
 function advance(dt){
   const {x,z,angle,velocity}=state;
   const step=velocity*dt;
-  course.move(x+step*Math.sin(angle),z+step*Math.cos(angle),dt);
+  course.move(x+step*Math.sin(angle-state.slipAngle),z+step*Math.cos(angle-state.slipAngle),dt);
   assert.equal(state.angle,angle,'Wall changed heading');
   assert.ok(Math.hypot(state.x-x,state.z-z)<=Math.abs(step)+1e-7,'Wall displaced car');
 }
-const {gpRailEnds,returningToIsland}=vm.runInContext('({gpRailEnds,returningToIsland})',context);
-const entry=gate;
-assert.ok(Math.abs(course.length-5281)<.05);
-const bend=curve.getSpacedPoints(6000).slice(-300);
-for(const [i,end] of gpRailEnds.entries()){
-  const railX=i?5.7:-5.7;
-  for(const p of bend){
-    assert(Math.hypot(p.x-railX,Math.max(0,p.z-end))>9,'Entry rail inside racing corridor');
-  }
-}
-assert(!returningToIsland(-2,entry+.1,-1,entry-.1),'Lateral crossing left the circuit');
-assert(returningToIsland(0,entry+.1,0,entry-.1),'Exit back to island blocked');
-for(const x of [-4.69,0,4.69]){
-  Object.assign(state,{x,z:gate,angle:0,velocity:25});
-  course.join();
-  assert.equal(state.z,gate);
-  for(let i=0;i<150;i++)advance(1/120);
-  assert.equal(state.velocity,25,'Entry hit a wall');
-  assert(state.z>entry+30,'Entry stalled before the grid');
-}
+const grid=vm.runInContext('gpGrid',context);
 const trackLimit=vm.runInContext('trackTopSpeed',context);
-for(const side of [-1,1])for(const angle of [.21,.8,Math.PI/2])for(const speed of [12,28,52,trackLimit]){
-  Object.assign(state,{x:0,z:gate,angle:0,velocity:speed});
-  course.join();
-  for(let i=0;i<80;i++)advance(1/120);
-  state.angle=side*angle;
-  for(let i=0;i<600;i++){
-    state.velocity=Math.min(speed,state.velocity+.16);
-    advance(1/120);
-    assert.ok(Number.isFinite(course.height)&&Number.isFinite(course.pitch));
-  }
-}
+assert.ok(Math.abs(course.length-5281)<.05);
+course.join();
+assert.equal(state.velocity,0);
+assert.ok(Math.abs(state.x)<.5&&grid-state.z>20&&grid-state.z<24);
+assert(west.insideShore(0,gate,1),'GP portal falls outside the island');
+assert(!west.insideShore(0,gate+20,1),'Island road still extends beyond the portal');
 const count=Math.ceil(course.length/1.5);
 for(const lateral of [-5,0,5]){
-  // Follow both edges of the last bend across the merge and the finish.
+  // Follow both edges of the last bend across the finish.
   const line=t=>{
     const p=curve.getPointAt(t),v=curve.getTangentAt(t);
     return {x:p.x+lateral*v.z,z:p.z-lateral*v.x,angle:Math.atan2(v.x,v.z)};
@@ -117,10 +93,9 @@ for(const lateral of [-5,0,5]){
   }
   for(let j=-450;j<=20;j++){
     const p=line(((count+j/10)%count)/count);
-    assert(!returningToIsland(state.x,state.z,p.x,p.z),'Final bend triggered island exit');
     state.angle=p.angle;
     course.move(p.x,p.z);
-    assert(Math.hypot(state.x-p.x,state.z-p.z)<.001,'Merge blocked a racing line');
+    assert(Math.hypot(state.x-p.x,state.z-p.z)<.001,'Final bend blocked a racing line');
     assert.equal(state.velocity,25);
   }
 }
@@ -152,8 +127,12 @@ for(let i=-14;i<=count+2;i++){
 course.clock(performance.now());
 assert.match(labels.lapInfo.textContent,/VÒNG 2/);
 context.minimap=()=>{};
+const localMap=course.mapData();
+assert(localMap.local);
+assert.deepEqual([...localMap.car],[120,104,0]);
+assert(localMap.roads[0].every(([x,y])=>Number.isFinite(x+y)));
 course.toggleMap();
-const overview=course.mapData(()=>()=>[0,0]);
+const overview=course.mapData();
 assert.equal(overview.labels.length,2);
 for(const [x,y] of overview.roads[0])assert(x>0&&x<240&&y>0&&y<180);
 assert(overview.flag[1]>70&&overview.flag[1]<100);
@@ -175,29 +154,224 @@ console.log('Chase camera road clearance passed.');
 
 // Check full-throttle pulls and braking across common frame rates.
 for(const onTrack of [false,true]){
+  state.vehicle='gt3';
   vm.runInContext('race='+(onTrack?'{}':'null'),context);
   const limit=onTrack?318:144;
   let reference;
   for(const fps of [30,60,90,144]){
-    Object.assign(state,{velocity:0,steer:0,rpm:1080,gear:1,shift:0,load:0});
+    Object.assign(state,{velocity:0,steer:0,yawRate:0,rpm:1080,gear:1,shift:0,load:0});
     const hz=fps*Math.ceil(120/fps),pull=[];
-    for(let i=0;i<9*hz;i++){
+    for(let i=0;i<(onTrack?50:15)*hz;i++){
       const previous=state.velocity;
       context.updatePowertrain(1/hz,1,0);
       assert(state.velocity>=previous,'Shift interrupted acceleration');
       if((i+1)%hz===0)pull.push(state.velocity*3.6);
     }
     assert.equal(Math.round(pull.at(-1)),limit);
+    if(onTrack){
+      assert.equal(state.gear,7);
+      assert(pull[2]<100&&pull[3]>100&&pull[8]<200&&pull[10]>200&&pull[34]>300);
+    }
     reference??=pull;
     assert(pull.every((speed,i)=>Math.abs(speed-reference[i])<1),'Frame-dependent acceleration');
     state.steer=1;
-    for(let i=0;i<hz;i++)context.updatePowertrain(1/hz,1,0);
+    for(let i=0;i<hz;i++){context.updateHeading(1/hz,onTrack);context.updatePowertrain(1/hz,1,0)}
     assert(state.velocity*3.6<limit,'Corner drag missing');
-    for(let i=0;i<3*hz;i++)context.updatePowertrain(1/hz,0,0,true);
+    for(let i=0;i<(onTrack?7:3)*hz;i++)context.updatePowertrain(1/hz,0,0,true);
     assert.equal(Math.abs(state.velocity),0,'Touch brake failed to stop');
   }
 }
 console.log('Navigation, clearance, lap timing, acceleration and braking passed.');
+
+for(const [x,z] of vm.runInContext('gpLanterns',context)){
+  assert(west.insideShore(x,z)&&Math.abs(x)>4.7&&z<gate,'Lantern blocks the island entrance');
+}
+state.vehicle='rb22';
+for(const hz of [120,144,240]){
+  const tick=(gas,boost,brake=false)=>context.updatePowertrain(1/hz,gas,0,brake,1,boost,true);
+  function pull(boost){
+    context.resetHandling();context.resetHybrid();
+    Object.assign(state,{velocity:0,steer:0,yawRate:0,gear:1,shift:0,rpm:1080});
+    const times=[];
+    for(let i=1;i<=15*hz;i++){
+      tick(1,boost);
+      if(state.velocity*3.6<50)assert(!state.push&&state.ers===1);
+      if(state.velocity*3.6>=100*(times.length+1))times.push(i/hz);
+      assert(state.motorKW<=350.001&&state.ers>=0&&state.ers<=1);
+    }
+    assert.equal(state.gear,8);
+    assert(state.lowDrag&&state.velocity*3.6>325&&state.velocity*3.6<355);
+    assert(times[0]>2.3&&times[0]<2.9&&times[1]>4.5&&times[1]<5.8&&times[2]>7&&times[2]<11);
+    return {times,charge:state.ers};
+  }
+  const normal=pull(false),boosted=pull(true);
+  assert(boosted.times[2]<normal.times[2]&&boosted.charge<normal.charge);
+  state.velocity=60;tick(1,true);
+  assert(state.push&&state.motorKW>250);
+  state.ers=0;tick(1,true);
+  assert(!state.push&&state.motorKW===0);
+  tick(0,true);
+  const coast=state.ers;
+  tick(0,true,true);
+  assert(coast>0&&state.ers>2*coast&&!state.push&&!state.lowDrag);
+  state.recoveredKJ=8500;
+  const saved=state.ers;
+  tick(0,false,true);
+  assert.equal(state.ers,saved);
+  state.velocity=300/3.6;
+  let distance=0;
+  for(let i=0;i<4*hz&&state.velocity>0;i++){
+    distance+=state.velocity/hz;tick(0,false,true);
+  }
+  assert(state.velocity===0&&distance>90&&distance<125);
+  if(hz===120)console.log('RB22 0-100/200/300 s',normal.times,boosted.times,'300-0 m',distance);
+}
+console.log('Eight-speed gearbox, BOOST, recharge and straight-line mode passed.');
+const savedPowertrain={...state};
+for(const vehicle of ['w17','amg','sf26']){
+  context.resetHybrid();
+  Object.assign(state,{vehicle,velocity:0,gear:1,steer:0,yawRate:0,rpm:1080,shift:0});
+  let boosted=false;
+  for(let i=0;i<24*120;i++){
+    context.updatePowertrain(1/120,1,0,false,1,true,true);
+    boosted||=state.push;
+    assert(Number.isFinite(state.rpm)&&Number.isFinite(state.velocity));
+  }
+  assert.equal(state.gear,vehicle==='amg'?6:8);
+  assert.equal(boosted,vehicle!=='amg');
+  assert.equal(state.ers<1,vehicle!=='amg');
+  assert(state.velocity*3.6>(vehicle==='amg'?260:300));
+}
+Object.assign(state,savedPowertrain);
+console.log('Mercedes and Ferrari gearboxes and hybrid availability passed.');
+const profileComparison=Object.fromEntries(['rb22','w17','sf26'].map(vehicle=>{
+  context.resetHandling();
+  context.resetHybrid();
+  Object.assign(state,{vehicle,velocity:0,brakePressure:0,brake:false,gear:1,rpm:1080,shift:0});
+  let launchTime=0,straightSpeed=0;
+  for(let i=1;i<=120*18;i++){
+    context.updatePowertrain(1/120,1,0,false,1,false,true);
+    if(!launchTime&&state.velocity*3.6>=100)launchTime=i/120;
+    if(i===120*15)straightSpeed=state.velocity*3.6;
+  }
+  const car=vm.runInContext('trackCar()',context);
+  return [vehicle,{launchTime,straightSpeed,slowTurn:context.steeringRate(90/3.6,1,true,car),
+    fastTurn:context.steeringRate(230/3.6,1,true,car)}];
+}));
+assert(profileComparison.sf26.launchTime<profileComparison.w17.launchTime);
+assert(profileComparison.sf26.launchTime<profileComparison.rb22.launchTime);
+assert(profileComparison.w17.straightSpeed>profileComparison.sf26.straightSpeed+3);
+assert(profileComparison.rb22.slowTurn>profileComparison.w17.slowTurn);
+assert(profileComparison.w17.fastTurn>profileComparison.rb22.fastTurn);
+console.log('Formula profiles differ in launch, straight speed, and low/high speed response.',profileComparison);
+Object.assign(state,savedPowertrain);
+
+const aids=vm.runInContext('drivingAids',context);
+assert(aids.abs&&aids.tc);
+for(const vehicle of ['gt3','amg','rb22','w17']){
+  function prepare(speed){
+    context.resetHandling();
+    context.resetHybrid();
+    Object.assign(state,{vehicle,velocity:speed,gear:1,steer:0,yawRate:0,rpm:1080,shift:0});
+  }
+  prepare(0);
+  let ticks=0;
+  while(state.velocity<100/3.6&&ticks<600){
+    context.updatePowertrain(1/120,1,0,false,1,false,true);
+    ticks++;
+  }
+  assert(ticks<600);
+  const stops=[],pull=[];
+  for(const on of [true,false]){
+    aids.abs=on;
+    prepare(100/3.6);
+    context.updatePowertrain(1/120,0,0);
+    assert(!state.brake&&!state.lockup);
+    prepare(100/3.6);
+    let distance=0;
+    for(let i=0;i<600&&state.velocity>0;i++){
+      distance+=state.velocity/120;
+      context.updatePowertrain(1/120,0,0,true);
+      if(!i)assert.equal(state.lockup>0,!on);
+    }
+    assert.equal(state.velocity,0);
+    stops.push(distance);
+    aids.tc=on;
+    prepare(25);
+    state.yawRate=.8;
+    state.steer=1;
+    context.updatePowertrain(1/120,1,0);
+    assert.equal(state.wheelspin>0,!on);
+    pull.push(state.acceleration);
+  }
+  assert(stops[1]>stops[0]&&pull[0]>pull[1]);
+  if(vehicle==='gt3')assert(stops[0]>29&&stops[0]<33);
+  if(vehicle==='amg')assert(stops[0]>26&&stops[0]<29&&ticks/120<3.2);
+  console.log(vehicle,'0-100 s',ticks/120,'100-0 m (ABS on/off)',stops);
+  aids.abs=aids.tc=true;
+}
+Object.assign(state,savedPowertrain);
+
+// Full-throttle Normal setup. Compare the PDK pull to 100 mph (not 100 km/h).
+for(const vehicle of ['gt3','amg']){
+  context.resetHandling();
+  Object.assign(state,{vehicle,gear:1,rpm:1080,shift:0,velocity:0,steer:0});
+  let firstShift,at100,atMph,at200;
+  for(let tick=1;tick<=120*60;tick++){
+    context.updatePowertrain(1/120,1,0);
+    const kmh=state.velocity*3.6;
+    if(state.gear===2)firstShift??=kmh;
+    if(kmh>=100)at100??=tick/120;
+    if(kmh>=160.9344)atMph??=tick/120;
+    if(kmh>=200)at200??=tick/120;
+    assert(state.rpm<=(vehicle==='gt3'?9000:7600));
+  }
+  if(vehicle==='gt3'){
+    assert(firstShift>74&&firstShift<78);
+    assert(Math.abs(at100-3.4)<.12&&Math.abs(atMph-6.984)<.25);
+    assert(at200>10&&at200<11);
+  }else{
+    assert(firstShift>90&&firstShift<93);
+    assert(Math.abs(at100-3)<.12&&at200>8.5&&at200<10);
+    assert.equal(Math.round(state.velocity*3.6),290);
+  }
+  console.log(vehicle,'first shift km/h',firstShift,'0-100/161/200 s',at100,atMph,at200);
+}
+// Compare turn-in and lift-off at the same speed and steering angle.
+function liftOff(vehicle){
+  context.resetHandling();
+  Object.assign(state,{vehicle,velocity:30,steer:.65,angle:0,throttle:0,brakePressure:0,acceleration:-2});
+  for(let i=0;i<60;i++)context.updateHeading(1/120,true);
+  return {angle:state.angle,slip:state.slipAngle};
+}
+const porscheLift=liftOff('gt3'),amgLift=liftOff('amg');
+assert(porscheLift.angle>amgLift.angle&&porscheLift.slip>amgLift.slip);
+context.resetHandling();
+Object.assign(state,savedPowertrain);
+
+// Isolate tyre grip from the optional racing-line brake assist.
+const beforeCorners={...state};
+for(const vehicle of ['rb22','gt3']){
+  function cornerSpeed(kmh,turn){
+    context.resetHybrid();
+    Object.assign(state,{vehicle,velocity:kmh/3.6,steer:0,yawRate:0,gear:5,shift:0,rpm:7600,angle:0});
+    let entry;
+    for(let i=0;i<120;i++){
+      if(i===60)entry=state.velocity;
+      context.updateSteering(1/120,turn,true);
+      context.updatePowertrain(1/120,1,0);
+      context.updateHeading(1/120,true);
+      assert.equal(state.throttle,1);
+    }
+    if(kmh===300)assert(state.velocity<entry,'Speed should fall once full lock is established');
+    return state.velocity*3.6;
+  }
+  const sweep=cornerSpeed(200,.6),tight=cornerSpeed(200,1);
+  assert(sweep>tight&&tight>200,'Accelerate through both bends at 200 km/h');
+  cornerSpeed(300,1);
+  console.log(vehicle,'after 1 s at 200 km/h, 60% and full steering',sweep.toFixed(1),tight.toFixed(1));
+}
+Object.assign(state,beforeCorners);
 
 const drawing=new Proxy({createLinearGradient:()=>({addColorStop(){}})},{
   get:(target,key)=>target[key]??(()=>{})
@@ -208,25 +382,19 @@ const atlas=context.makeRaceMap([]);
 assert(atlas.w>atlas.h);
 assert(atlas.point([0,gate])[1]<atlas.point([0,0])[1]);
 for(const {x,y} of atlas.markers)assert(x>0&&x<atlas.w&&y>0&&y<atlas.h);
-const grid=vm.runInContext('gpGrid',context);
 for(const direction of [0,Math.PI]){
   for(let z=gate-17;z<gate;z+=.5){
     Object.assign(state,{x:0,z,angle:direction});
     const mini=context.islandMapData(network.navigate(0,z,places.at(-1)));
     const crossings=mini.roads.filter(line=>line.some((p,i)=>i&&
       (p[1]>=139)!==(line[i-1][1]>=139)));
-    assert.equal(crossings.length,1,'Duplicate road at the GP merge, z='+z);
+    assert.equal(crossings.length,1,'Duplicate road at the GP portal, z='+z);
   }
 }
 course.join(true);
 assert.ok(Math.abs(state.x)<.5&&grid-state.z>20&&grid-state.z<24);
 assert.equal(state.velocity,0);
-const crossing=curve.getSpacedPoints(6000).filter(p=>Math.abs(p.x)<7&&p.z<grid-320);
-assert(crossing.length>10&&crossing.every(p=>p.y>7));
-assert(groundLevel());
-function groundLevel(){
-  return curve.getSpacedPoints(6000).filter(p=>Math.abs(p.z-gate)<1&&Math.abs(p.x)<5).some(p=>p.y<.15);
-}
+assert(curve.getSpacedPoints(6000).every(p=>Math.abs(p.y-.14)<.001),'Unexpected grade from the former island overpass');
 course.illuminate(1);
 assert(course.floodlights.length>260);
 const trails=course.root.children.find(mesh=>mesh.material.uniforms?.speed).material;
@@ -247,7 +415,7 @@ function sampleSky(mode,onTrack){
 }
 for(const mode of ['day','night'])assert.deepEqual(sampleSky(mode,false),sampleSky(mode,true));
 console.log('Day/night sky continuity and speed trails passed.');
-console.log('Landscape viewport, north-up island, overpass and floodlights passed.');
+console.log('Landscape viewport, north-up island, standalone circuit and floodlights passed.');
 const events={};
 const viewport={
   clientWidth:420,clientHeight:300,
@@ -280,7 +448,11 @@ assert.equal(position(),initial);
 console.log('Map wheel, drag, pinch and fit passed.');
 
 course.setRacingLine(true);
+assert.equal(course.root.getObjectByName('Racing Line').material.uniforms.topSpeed.value,358/3.6);
+state.vehicle='gt3';
+course.setRacingLine(true);
 const line=course.root.getObjectByName('Racing Line');
+assert.equal(line.material.uniforms.topSpeed.value,trackLimit);
 const linePositions=line.geometry.attributes.position;
 const target=line.geometry.attributes.targetSpeed;
 const samples=vm.runInContext('getGPLandscape(window.THREE).rows',context);
@@ -314,6 +486,14 @@ assert(Math.min(...target.array)<30&&Math.max(...target.array)>85);
 state.velocity=60;
 course.move(state.x,state.z);
 assert.equal(line.material.uniforms.speed.value,60);
+course.reset();
+const linePosition=line.material.uniforms.carDistance;
+assert(Math.abs(course.length-linePosition.value-22)<2);
+for(let j=-14;j<=2;j++){
+  const p=samples[(j+samples.length)%samples.length];
+  course.move(p.x,p.z);
+}
+assert(linePosition.value>0&&linePosition.value<5,'Line preview crossed start/finish');
 course.setRacingLine(false);
 assert.equal(line.visible,false);
 course.reset();
@@ -353,8 +533,8 @@ vm.runInContext('race={}',context);
 const metres=course.length/samples.length;
 // Keep the same manual pedal command through impact and a shallow exit.
 for(const side of [-1,1]){
-  Object.assign(state,{x:0,z:gate,angle:0,velocity:45,gear:4,rpm:7200,steer:0,shift:0});
   course.join();
+  Object.assign(state,{angle:0,velocity:45,gear:4,rpm:7200,steer:0,yawRate:0,shift:0});
   for(let i=0;i<160;i++)course.move(state.x,state.z+.5);
   state.x=side*7.31;state.angle=side*.3;
   const p=context.drivePedals(false,true,false,0,false);
@@ -366,14 +546,15 @@ for(const side of [-1,1]){
   const afterHit=state.velocity;
   assert(afterHit<40,'Impact should still slow the car');
   state.angle=-side*.03;
-  for(let i=0;i<120;i++){
+  // Allow 2.5 seconds for the torque-limited pull through second and third.
+  for(let i=0;i<300;i++){
     const before=state.velocity;
     accelerate();
     assert(state.velocity>before,'Held gas lost acceleration when leaving the wall');
   }
   assert(state.velocity>afterHit+10&&Math.abs(state.x)<6.5);
 }
-function driveTurns(start,end,speed,offset,turnAt){
+function driveTurns(start,end,speed,offset,turnAt,fullGas=false,brakeAssist=false){
   course.reset();
   let i=Math.round(start/metres);
   for(let j=-14;j<=i;j++){
@@ -382,28 +563,131 @@ function driveTurns(start,end,speed,offset,turnAt){
   }
   const p=samples[i];
   Object.assign(state,{x:p.x+offset*p.dz,z:p.z-offset*p.dx,angle:Math.atan2(p.dx,p.dz),
-    velocity:speed/3.6,steer:0,gear:2,shift:0});
+    velocity:speed/3.6,steer:0,yawRate:0,gear:2,shift:0});
   const dt=1/120,dist=q=>Math.hypot(q.x-state.x,q.z-state.z);
   for(let tick=0;tick<2100&&i*metres<end;tick++){
     const turn=turnAt(i*metres,state.angle);
     const input=course.steeringInput(turn);
     assert(input*turn>=0&&Math.abs(input)<=Math.abs(turn),'Assist changed driver intent');
     context.updateSteering(dt,input,true);
-    context.updatePowertrain(dt,state.velocity<speed/3.6?1:0,0);
-    state.angle+=context.steeringRate(state.velocity,state.steer,true)*dt;
+    context.updatePowertrain(dt,fullGas||state.velocity<speed/3.6?1:0,0,false,brakeAssist?course.cornerPedal('brake'):1);
+    context.updateHeading(dt,true);
     advance(dt);
     while(dist(samples[i+1])<dist(samples[i]))i++;
-    assert(dist(samples[i])<7.3,'Car reached wall at '+Math.round(i*metres)+' m');
+    assert(dist(samples[i])<7.3,speed+' km/h from '+offset+' Car reached wall at '+Math.round(i*metres)+' m');
   }
   assert(i*metres>=end,'Car stuck in turn');
 }
-for(const speed of [70,100,130])for(const offset of [-3,0,3.5]){
-  driveTurns(210,315,speed,offset,(m,angle)=>m>=236&&angle> -1.655?-1:0);
+const firstTurn=(m,angle)=>m>=236&&angle> -1.655?-1:0;
+for(const offset of [-3,0,3.5]){
+  driveTurns(0,315,0,offset,firstTurn,true,true);
+  driveTurns(0,315,318,offset,firstTurn,true,true);
+  for(const speed of [70,100,130])driveTurns(210,315,speed,offset,firstTurn);
+  driveTurns(210,315,130,offset,firstTurn,true,true);
 }
 for(const speed of [45,55,65]){
   driveTurns(2460,2640,speed,3.7,(m,angle)=>
     m>=2505&&m<2565&&angle>0?-1:m>=2566&&angle<1.437?1:0);
 }
+// Setup edits must affect the car and invalidate its cached racing line.
+const {tunedCars,buildTrackCar,setupRanges}=vm.runInContext('({tunedCars,buildTrackCar,setupRanges})',context);
+for(const vehicle of ['gt3','amg','rb22','w17']){
+  state.vehicle=vehicle;
+  const original=tunedCars[vehicle];
+  const compile=values=>tunedCars[vehicle]=buildTrackCar(vehicle,values);
+  const lineSpeed=()=>{
+    course.setRacingLine(true);
+    return course.root.getObjectByName('Racing Line').geometry.attributes.targetSpeed;
+  };
+  const standard=lineSpeed();
+  const baseTurn=context.steeringRate(65,.8,true);
+  const baseStop=context.trackBrakeRate(50);
+  const grip=compile({front:50,rear:50});
+  assert(grip.limit<original.limit&&context.steeringRate(65,.8,true)>baseTurn);
+  assert(context.trackBrakeRate(50)>baseStop&&grip.rotation<original.rotation);
+  const adjusted=lineSpeed();
+  assert(adjusted!==standard&&adjusted.array.some((v,i)=>Math.abs(v-standard.array[i])>.5));
+  const fast=compile({front:0,rear:0});
+  assert(fast.limit>original.limit&&fast.dragScale<original.dragScale);
+  assert(compile({finalDrive:106}).gears[0]>original.gears[0]);
+  assert(compile({diff:90}).launch>original.launch);
+  assert(compile({balance:11}).rotation>original.rotation);
+  assert(compile({springs:11}).transfer>original.transfer);
+  compile({pressure:80});
+  assert(context.trackBrakeRate(50)<baseStop);
+  assert(compile({bias:64}).bias>0);
+  const sanitized=compile({front:-1,rear:300,diff:'bad'});
+  assert.equal(sanitized.tune.front,0);
+  assert.equal(sanitized.tune.rear,50);
+  assert.equal(sanitized.tune.diff,setupRanges.diff[2]);
+  tunedCars[vehicle]=original;
+}
+console.log('Per-car tuning, braking, gearing and racing line refresh passed.');
+// Check the actual displayed braking point with a 250 ms reaction time.
+let porscheRed;
+for(const vehicle of ['gt3','amg']){
+  state.vehicle=vehicle;
+  let assistedRed;
+  for(const abs of [true,false]){
+    aids.abs=abs;
+    course.setRacingLine(true);
+    const speeds=course.root.getObjectByName('Racing Line').geometry.attributes.targetSpeed;
+    let i=Math.floor(2100/metres);
+    while(i*metres<2530&&speeds.getX(2*i)>280/3.6)i++;
+    if(abs)assistedRed=i;
+    else assert(i<assistedRed,'ABS off needs earlier braking');
+    context.resetHandling();
+    state.velocity=280/3.6;
+    let position=i*metres+.25*state.velocity;
+    while(position<2530&&state.velocity>65/3.6){
+      context.updatePowertrain(1/120,0,0,true);
+      position+=state.velocity/120;
+    }
+    assert(position<2530,vehicle+' late braking cue');
+    console.log(vehicle,'ABS',abs,'red at m',Math.round(i*metres),'65 km/h at m',Math.round(position));
+  }
+  if(vehicle==='gt3')porscheRed=assistedRed;
+  else assert(assistedRed>porscheRed);
+}
+aids.abs=true;
+// RB22 at the end of the longest straight. Allow a quarter second to
+// react to the red line, then brake with the accelerator still held.
+state.vehicle='rb22';
+course.setRacingLine(true);
+const limits=course.root.getObjectByName('Racing Line').geometry.attributes.targetSpeed;
+course.reset();
+for(let i=-14;i*metres<=2460;i++){
+  const p=samples[(i+samples.length)%samples.length];
+  state.angle=Math.atan2(p.dx,p.dz);
+  course.move(p.x,p.z);
+}
+for(const [mode,pressure] of Object.entries({off:0,lift:0,low:.3,medium:.65,brake:1})){
+  state.velocity=350/3.6;
+  context.updatePowertrain(1/120,1,0,false,course.cornerPedal(mode));
+  assert.equal(state.brakePressure,pressure,mode);
+  assert.equal(state.throttle,mode==='off'?1:0,mode);
+}
+for(const kmh of [300,350]){
+  let i=Math.floor(2290/metres);
+  while(i*metres<2530&&limits.getX(2*i)>kmh/3.6)i++;
+  let position=i*metres+.25*kmh/3.6;
+  state.velocity=kmh/3.6;
+  const p=context.drivePedals(false,true,true,0,false);
+  while(position<2530&&state.velocity>65/3.6){
+    context.updatePowertrain(1/120,p.gas,p.reverse,p.brake);
+    assert(state.brake&&!state.throttle);
+    position+=state.velocity/120;
+  }
+  assert(position<2530,'Insufficient braking distance from '+kmh);
+}
+for(const turnIn of [2505,2514]){
+  driveTurns(2290,2640,350,3.7,(m,angle)=>{
+    if(m>=2529&&m<=2532)assert(state.velocity*3.6<65,'Too fast at left apex');
+    return m>=turnIn&&m<2565&&angle>0?-1:m>=2566&&angle<1.437?1:0;
+  },true,true);
+}
+course.setRacingLine(false);
+state.vehicle='gt3';
 // Restart beside the inside wall of turn 1 while still holding left and gas.
 for(const m of [240,253,265,275]){
   course.reset();
@@ -414,12 +698,13 @@ for(const m of [240,253,265,275]){
   }
   const p=samples[index];
   Object.assign(state,{x:p.x-7.31*p.dz,z:p.z+7.31*p.dx,angle:Math.atan2(p.dx,p.dz),
-    velocity:0,steer:0,gear:1,shift:0});
+    velocity:0,steer:0,yawRate:0,gear:1,shift:0});
   const {x,z}=state;
-  for(let j=0;j<240;j++){
+  // Allow 3.5 s for the traction-limited GT3 launch from standstill.
+  for(let j=0;j<420;j++){
     context.updateSteering(1/120,course.steeringInput(-1),true);
     context.updatePowertrain(1/120,1,0);
-    state.angle+=context.steeringRate(state.velocity,state.steer,true)/120;
+    context.updateHeading(1/120,true);
     advance(1/120);
   }
   assert(Math.hypot(state.x-x,state.z-z)>24,'Pinned against turn 1 wall at '+m);
@@ -428,12 +713,12 @@ console.log('Barrier clearance, turn 1 and left-right chicane steering passed.')
 
 {
   const pedals=context.drivePedals;
-  Object.assign(state,{velocity:0,steer:0,gear:1,shift:0,rpm:1080,load:0});
+  Object.assign(state,{velocity:0,steer:0,yawRate:0,gear:1,shift:0,rpm:1080,load:0});
   function hold(p,n){
-    for(let i=0;i<n;i++)context.updatePowertrain(1/120,p.gas,p.reverse,p.brake,p.auto);
+    for(let i=0;i<n;i++)context.updatePowertrain(1/120,p.gas,p.reverse,p.brake);
   }
   const auto=pedals(true,false,false,0,false);
-  hold(auto,120);
+  hold(auto,168);
   assert(state.velocity>10);
   const down=pedals(true,true,true,1,false);
   hold(down,12);
@@ -449,19 +734,20 @@ console.log('Barrier clearance, turn 1 and left-right chicane steering passed.')
   assert(state.velocity<0,'Manual reverse remains available');
 
   for(const kmh of [80,120,200,318])for(const direction of [-1,1]){
-    Object.assign(state,{velocity:kmh/3.6,steer:0,gear:4,shift:0,rpm:6000});
+    Object.assign(state,{velocity:kmh/3.6,steer:0,yawRate:0,gear:4,shift:0,rpm:6000});
     function steer(turn,ticks){
       for(let i=0;i<ticks;i++){
         context.updateSteering(1/120,turn,true);
         hold(auto,1);
+        context.updateHeading(1/120,true);
       }
     }
     steer(direction,12);
     const loss=kmh-state.velocity*3.6;
-    assert(loss>1.5&&loss<4.5,'100 ms tap at '+kmh+' lost '+loss+' km/h');
-    assert(!state.brake&&state.throttle<1);
+    assert(loss>=-7&&loss<1,'100 ms tap at '+kmh+' lost '+loss+' km/h');
+    assert(!state.brake&&state.throttle===1);
     steer(direction,48);
-    assert(!state.brake&&state.throttle>=.75,'Held steering should keep engine drive');
+    assert(!state.brake&&state.throttle===1,'Held steering should keep engine drive');
     assert(kmh-state.velocity*3.6<kmh*.10,'Steering alone should not feel like braking');
     steer(0,60);
     assert.equal(state.throttle,1,'Straightening restores full throttle');
@@ -472,16 +758,15 @@ console.log('Barrier clearance, turn 1 and left-right chicane steering passed.')
   console.log('Auto throttle, reverse, steering speed loss and recovery passed.');
 }
 
-for(const [onTrack,kmh,min,max] of [[false,45,4,6],[true,100,1.8,2.3],[true,200,.8,1.15]]){
+for(const [onTrack,kmh,min,max] of [[false,45,4,6],[true,100,.75,.9],[true,200,.28,.36]]){
   state.velocity=kmh/3.6;
   for(const direction of [-1,1]){
-    state.steer=0;
-    let angle=0;
+    state.steer=state.angle=state.yawRate=0;
     for(let i=0;i<120;i++){
       context.updateSteering(1/120,i<10?direction:0,onTrack);
-      angle+=context.steeringRate(state.velocity,state.steer,onTrack)/120;
+      context.updateHeading(1/120,onTrack);
     }
-    const degrees=angle*direction*180/Math.PI;
+    const degrees=state.angle*direction*180/Math.PI;
     assert(degrees>min&&degrees<max,'Unexpected response to an 83 ms tap at '+kmh);
     assert(Math.abs(state.steer)<.001);
     for(let i=0;i<60;i++)context.updateSteering(1/120,direction,onTrack);
@@ -489,3 +774,89 @@ for(const [onTrack,kmh,min,max] of [[false,45,4,6],[true,100,1.8,2.3],[true,200,
   }
 }
 console.log('Short steering taps and sustained lock passed.');
+
+// Releasing sustained GT3 lock must settle quickly without changing turn-in.
+for(const vehicle of ['gt3','amg'])for(const direction of [-1,1]){
+  context.resetHandling();
+  Object.assign(state,{vehicle,velocity:150/3.6,angle:0,steer:0,gear:4,rpm:5000,shift:0});
+  const overlap=context.drivePedals(false,true,true,0,false);
+  assert(overlap.brake&&!overlap.gas&&!overlap.reverse);
+  let released;
+  for(let i=0;i<140;i++){
+    context.updateSteering(1/120,i<54?direction:0,true);
+    context.updatePowertrain(1/120,1,0);
+    context.updateHeading(1/120,true);
+    if(i===53)released=state.angle;
+  }
+  assert(released*direction*180/Math.PI>9);
+  assert(Math.abs(state.angle-released)*180/Math.PI<3);
+}
+state.vehicle='gt3';
+
+// On a straight, a 200 ms correction should leave room before the barrier.
+for(const kmh of [180,200,250,318])for(const direction of [-1,1]){
+  Object.assign(state,{velocity:kmh/3.6,steer:0,yawRate:0});
+  state.angle=0;
+  let offset=0;
+  for(let i=0;i<120;i++){
+    context.updateSteering(1/120,i<24?direction:0,true);
+    context.updateHeading(1/120,true);
+    offset+=Math.sin(state.angle-state.slipAngle)*state.velocity/120;
+  }
+  assert(offset*direction>1.3&&offset*direction<2,'Lateral travel at '+kmh+' km/h was '+offset+' m');
+}
+
+for(const hz of [120,144,240]){
+  context.resetHandling();
+  Object.assign(state,{velocity:60,steer:1,angle:0,throttle:0,brakePressure:0});
+  const target=context.steeringRate(60,1,true);
+  context.updateHeading(1/hz,true);
+  assert(state.yawRate>0&&state.yawRate<target*.15,'Instant yaw on turn-in');
+  for(let i=1;i<hz;i++)context.updateHeading(1/hz,true);
+  assert(state.yawRate<target,'Saturated front tyres should widen the turn');
+  assert(Math.abs(state.yawRate-context.updateTyres(0,true,target))<.001);
+  assert(state.yawRate*60>context.lateralGrip(60),'Full steering should use downforce');
+  state.steer=-1;
+  context.updateHeading(1/hz,true);
+  assert(state.yawRate>0,'Instant yaw reversal');
+  for(let i=1;i<hz/10;i++)context.updateHeading(1/hz,true);
+  assert(state.yawRate<0,'Countersteering too slow');
+  state.velocity=0;
+  const angle=state.angle;
+  context.updateHeading(1/hz,true);
+  assert.equal(state.angle,angle);
+  state.velocity=-5;
+  context.updateHeading(1/hz,true);
+  assert(state.angle>angle,'Reverse steering direction');
+}
+console.log('High-speed corrections, grip and yaw inertia passed.');
+
+const tyres=vm.runInContext('tyres',context);
+function sustainedTurn(vehicle,turn,gas,brake){
+  context.resetHandling();
+  context.resetHybrid();
+  Object.assign(state,{vehicle,velocity:60,steer:turn,gear:5,rpm:7000,shift:0});
+  for(let i=0;i<48;i++){
+    context.updatePowertrain(1/120,gas,0,brake);
+    context.updateHeading(1/120,true);
+  }
+  assert(Math.abs(tyres.reduce((sum,t)=>sum+t.load,0)-4)<1e-6);
+  assert(tyres.every(t=>t.load>0&&Number.isFinite(t.slip)));
+  return state.yawRate;
+}
+const gt3Rate=sustainedTurn('gt3',1,1,false);
+assert(tyres[0].load>tyres[1].load&&tyres[2].load>tyres[0].load,'Outside and driven wheels load up');
+assert(tyres[2].slip!==tyres[3].slip,'Independent rear tyre slip');
+assert(sustainedTurn('rb22',1,1,false)>gt3Rate,'RB22 should turn faster at high speed');
+for(const vehicle of ['gt3','rb22'])for(const direction of [-1,1]){
+  sustainedTurn(vehicle,direction,0,true);
+  assert(tyres[0].load>tyres[2].load,'Braking transfers load forward');
+  assert(state.slipAngle*direction>.01&&Math.abs(state.slipAngle)<.18,'Bounded rear slide');
+  for(let i=0;i<90;i++){
+    context.updateSteering(1/120,0,true);
+    context.updatePowertrain(1/120,0,0);
+    context.updateHeading(1/120,true);
+  }
+  assert(Math.abs(state.slipAngle)<.001,'Rear grip should recover after straightening');
+}
+console.log('Wheel loads, rear slip, recovery and RB22 cornering advantage passed.');

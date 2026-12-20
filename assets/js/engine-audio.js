@@ -24,6 +24,129 @@ function captureEarlyLaunchSound(event){
 }
 document.addEventListener('click',captureEarlyLaunchSound);
 
+function createVehicleAudio(context,destination,noise){
+  let gt3,amg,active;
+  const formula=new Map();
+  return {context,update(state,driving,cockpit){
+    let next;
+    if(isFormulaCar(state.vehicle)){
+      if(!formula.has(state.vehicle))formula.set(state.vehicle,createFormulaAudio(context,destination,noise,state.vehicle));
+      next=formula.get(state.vehicle);
+    }else next=state.vehicle==='amg'?(amg??=createAMGAudio(context,destination,noise)):(gt3??=createGT3Audio(context,destination,noise));
+    if(active!==next){
+      active?.update(state,false);
+      active=next;
+    }
+    active.update(state,driving,cockpit);
+  }};
+}
+
+// Synthesized four-stroke V6. A full cycle spans two crank revolutions.
+function createFormulaAudio(context,destination,noise,id){
+  const output=context.createGain();
+  output.gain.value=0;
+  output.connect(destination);
+  const exhaust=context.createOscillator(),tone=context.createBiquadFilter();
+  const pipe=context.createBiquadFilter(),power=context.createGain();
+  // Slightly unequal combustion pulses leave bank and cylinder harmonics
+  // around the dominant sixth order of the cycle (three firings per rev).
+  const real=new Float32Array(73),imag=new Float32Array(73);
+  const [pulses,resonance,pipeQ,spool]={
+    rb22:[[1,.73,.93,.68,.89,.81],720,.85,1350],
+    w17:[[1,.89,.72,.95,.76,.86],960,1.3,1690],
+    sf26:[[1,.82,.96,.71,.91,.78],1130,1.12,1810]
+  }[id];
+  for(let n=1;n<real.length;n++){
+    const weight=1/(1+(n/17)**1.65);
+    pulses.forEach((strength,i)=>{
+      const phase=n*(i*Math.PI/3+(i%2)*.013);
+      real[n]+=strength*weight*Math.cos(phase);
+      imag[n]+=strength*weight*Math.sin(phase);
+    });
+  }
+  exhaust.setPeriodicWave(context.createPeriodicWave(real,imag));
+  tone.type='lowpass';tone.Q.value=.65;
+  pipe.type='peaking';pipe.frequency.value=resonance;pipe.Q.value=pipeQ;pipe.gain.value=4;
+  exhaust.connect(tone).connect(pipe).connect(power).connect(output);
+  exhaust.start();
+
+  const air=context.createBufferSource();
+  air.buffer=noise;air.loop=true;air.start();
+  function layer(source,hz,q){
+    const band=context.createBiquadFilter(),level=context.createGain();
+    band.type='bandpass';band.frequency.value=hz;band.Q.value=q;
+    level.gain.value=0;
+    source.connect(band).connect(level).connect(output);
+    return {frequency:band.frequency,gain:level.gain};
+  }
+  const intake=layer(air,900,.85),turbo=layer(air,2500,18),release=layer(air,3700,1);
+  const motor=context.createOscillator(),whine=layer(motor,2100,.7);
+  motor.start();
+  // Small cycle-to-cycle pitch variations keep steady revs from sounding static.
+  const flutter=context.createBiquadFilter(),depth=context.createGain();
+  flutter.frequency.value=45;depth.gain.value=220;
+  air.connect(flutter).connect(depth).connect(exhaust.detune);
+
+  let lastGear=0,lastThrottle=0;
+  return {update({rpm,load,shift,velocity,gear,throttle=load,push},driving,cockpit){
+    const now=context.currentTime;
+    const target=(param,value,time=.025)=>param.setTargetAtTime(value,now,time);
+    target(output.gain,driving?1:0,.018);
+    if(!driving){lastGear=lastThrottle=0;return}
+    const speed=Math.min(1,Math.abs(velocity)/100);
+    const revs=Math.hypot(rpm,2900*Math.exp(-rpm/5000));
+    const high=Math.min(1,revs/13000);
+    const down=lastGear&&gear<lastGear&&shift;
+    const lift=lastThrottle>.55&&throttle<.25&&high>.45;
+    if(lift||down){
+      release.gain.cancelScheduledValues(now);
+      release.gain.setValueAtTime((down?.19:.12)*high,now);
+      target(release.gain,0,down?.026:.085);
+    }
+    lastThrottle=throttle;lastGear=gear;
+    target(exhaust.frequency,revs/120,shift?.007:.016);
+    target(tone.frequency,(750+high*(1600+load*4200))*(cockpit?.65:1));
+    target(power.gain,(.18+.075*high+.16*load)*(shift?.32:1),shift?.005:.014);
+    target(intake.frequency,480+high*1250);
+    target(intake.gain,.032+high*(.06+load*.19));
+    // Turbo spool trails throttle changes. Electric drive follows road speed.
+    target(turbo.frequency,spool+high*1900+load*1200,.16);
+    target(turbo.gain,high*(.025+.19*load),.11);
+    target(motor.frequency,390+speed*2820);
+    target(whine.gain,speed*(push?.036:.016)*(cockpit?1.45:1));
+  }};
+}
+
+// Cross-plane V8. Uneven firing intervals in each bank, 90 degrees combined.
+function createAMGAudio(context,destination,noise){
+  const output=context.createGain(),tone=context.createBiquadFilter();
+  output.gain.value=0;output.connect(destination);
+  tone.type='lowpass';tone.Q.value=.65;tone.connect(output);
+  const banks=[[0,270,450,540],[90,180,360,630]].map((angles,i)=>{
+    const osc=context.createOscillator(),pipe=context.createBiquadFilter();
+    const re=new Float32Array(81),im=new Float32Array(81);
+    for(let n=1;n<re.length;n++)for(const angle of angles){
+      const phase=(angle+i*6)*Math.PI*n/360,weight=1/(1+(n/13)**1.6);
+      re[n]+=weight*Math.cos(phase);im[n]+=weight*Math.sin(phase);
+    }
+    osc.setPeriodicWave(context.createPeriodicWave(re,im));
+    pipe.type='peaking';pipe.frequency.value=i?290:165;pipe.Q.value=1.6;pipe.gain.value=6;
+    osc.connect(pipe).connect(tone);osc.start();return osc;
+  });
+  const intake=context.createBufferSource(),filter=context.createBiquadFilter(),gain=context.createGain();
+  intake.buffer=noise;intake.loop=true;filter.type='bandpass';gain.gain.value=0;
+  intake.connect(filter).connect(gain).connect(tone);intake.start();
+  return {update({rpm,load,shift},driving,cockpit){
+    const now=context.currentTime;
+    output.gain.setTargetAtTime(driving?(.09+.11*load)*(shift?.28:1):0,now,.018);
+    if(!driving)return;
+    for(const bank of banks)bank.frequency.setTargetAtTime(rpm/120,now,shift?.008:.022);
+    tone.frequency.setTargetAtTime((470+rpm*(.13+.43*load))*(cockpit?.6:1),now,.03);
+    filter.frequency.setTargetAtTime(380+.16*rpm,now,.05);
+    gain.gain.setTargetAtTime(.05+.44*load,now,.025);
+  }};
+}
+
 // A flat-six fires three times per revolution. Recorded GT3 RS exhaust loops
 // cover the driving range, with a procedural idle and an offline fallback.
 function createGT3Audio(context, destination, noise) {
